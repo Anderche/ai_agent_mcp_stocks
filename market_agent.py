@@ -194,12 +194,16 @@ class MarketAgent:
             context = "market closing wrap-up"
             tone = "end-of-day market performance"
         
+        # Add data source information
+        data_source = "real-time data" if self.is_trading_day(timestamp) else "most recent trading day data"
+        
         prompt = f"""You are a financial analyst providing a concise market summary. 
 
 Current market data:
 {market_table}
 
 Context: {context} at {timestamp.strftime('%Y-%m-%d %H:%M ET')}
+Data Source: {data_source}
 
 Please provide a factual, professional summary (≤7 lines) focusing on:
 1. Key index movements (SPX, NDX, VIX, SVIX)
@@ -326,6 +330,14 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
             else:
                 # Fetch current market data
                 market_data = await self.fetch_market_data()
+            
+            # Debug: Log the market data to see what we're getting
+            logger.info(f"Market data fetched: {len(market_data)} tickers")
+            for ticker, data in market_data.items():
+                if data.get('error'):
+                    logger.error(f"Error in {ticker}: {data['error']}")
+                else:
+                    logger.info(f"{ticker}: ${data.get('current', 'N/A')} ({data.get('pct_change', 'N/A')}%)")
             
             # Generate AI summary
             ai_summary = await self.generate_summary(market_data, session, now)
