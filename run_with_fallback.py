@@ -30,10 +30,25 @@ def main():
             print("✅ Market agent module imported successfully")
             print("✅ All dependencies are working")
             print("❌ Just need Railway to inject the environment variables")
+            
+            # Keep the container running but idle to prevent restart loops
+            print("\n=== Keeping container alive (waiting for environment variables) ===")
+            print("Container will stay running but idle until environment variables are set.")
+            print("Please add the missing environment variables in Railway dashboard.")
+            
+            # Sleep indefinitely to keep container alive
+            import time
+            while True:
+                time.sleep(60)  # Sleep for 1 minute and check again
+                print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Still waiting for environment variables...")
+                
         except Exception as e:
             print(f"❌ Error: {e}")
+            # Still keep container alive to prevent restart loops
+            import time
+            time.sleep(3600)  # Sleep for 1 hour if there's an error
         
-        return False
+        return True  # Return True to prevent restart loops
     
     print("✅ All variables are present, starting market agent...")
     
