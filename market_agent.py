@@ -61,8 +61,8 @@ class MarketAgent:
         self.anthropic_api_key = self.anthropic_api_key
         self.scheduler = AsyncIOScheduler(timezone=self.timezone)
         
-        # Core tickers for major indexes
-        self.core_tickers = ['^SPX', '^NDX', '^VIX', '^SVIX']
+        # Core tickers for major indexes (using more reliable symbols)
+        self.core_tickers = ['SPY', 'QQQ', 'VXX', 'SVXY']
         
         # Additional tickers from environment
         extra_tickers = os.getenv('EXTRA_TICKERS', '')
@@ -206,7 +206,7 @@ Context: {context} at {timestamp.strftime('%Y-%m-%d %H:%M ET')}
 Data Source: {data_source}
 
 Please provide a factual, professional summary (≤7 lines) focusing on:
-1. Key index movements (SPX, NDX, VIX, SVIX)
+1. Key index movements (SPY=S&P 500, QQQ=NASDAQ, VXX=VIX, SVXY=Short VIX)
 2. Notable patterns or significant changes
 3. One clear "Takeaway" line at the end
 
