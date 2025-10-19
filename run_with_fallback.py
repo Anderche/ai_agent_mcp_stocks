@@ -55,7 +55,15 @@ def main():
     # Import and run the market agent
     try:
         import asyncio
-        from market_agent import main as market_main
+        agent_mode = os.getenv('AGENT_MODE', 'standard')
+        
+        if agent_mode == 'enhanced':
+            from enhanced_market_agent import main as market_main
+            print("🚀 Using Enhanced Market Agent with MCP integration")
+        else:
+            from market_agent import main as market_main
+            print("📊 Using Standard Market Agent")
+            
         asyncio.run(market_main())
     except Exception as e:
         print(f"Error running market agent: {e}")

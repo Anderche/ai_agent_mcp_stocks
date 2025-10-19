@@ -69,6 +69,7 @@ docker-compose up -d
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key for Claude |
 | `EXTRA_TICKERS` | No | Comma-separated additional tickers |
 | `TIMEZONE` | No | Timezone (default: US/Eastern) |
+| `AGENT_MODE` | No | Agent mode: `standard` (basic market data) or `enhanced` (MCP integration, autonomous research) |
 
 ### Supported Tickers
 
