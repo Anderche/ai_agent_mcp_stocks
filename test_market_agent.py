@@ -53,7 +53,7 @@ class TestMarketAgent:
         self.anthropic_api_key = self.anthropic_api_key
         
         # Core tickers for major indexes
-        self.core_tickers = ['^SPX', '^NDX', '^VIX', '^SVIX']
+        self.core_tickers = ['^SPX', '^NDX', '^VIX', 'SVIX']
         
         # Additional tickers from environment
         extra_tickers = os.getenv('EXTRA_TICKERS', '')
@@ -121,7 +121,12 @@ class TestMarketAgent:
                     'name': info.get('longName', ticker)
                 }
                 
-                logger.info(f"Fetched data for {ticker}: ${current_price:.2f} ({pct_change:+.2f}%)")
+                if current_price is not None and pct_change is not None:
+                    logger.info(f"Fetched data for {ticker}: ${current_price:.2f} ({pct_change:+.2f}%)")
+                elif current_price is not None:
+                    logger.info(f"Fetched data for {ticker}: ${current_price:.2f} (no change data)")
+                else:
+                    logger.info(f"Fetched data for {ticker}: No data available")
                 
             except Exception as e:
                 logger.error(f"Error fetching data for {ticker}: {e}")

@@ -220,7 +220,7 @@ async def main():
     total = len(tests)
     
     for test_name, test_func in tests:
-        print(f"\n--- {test_name}} ---")
+        print(f"\n--- {test_name} ---")
         try:
             if await test_func():
                 passed += 1
