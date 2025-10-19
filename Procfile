@@ -1,1 +1,1 @@
-web: python market_agent.py
+worker: python market_agent.py
