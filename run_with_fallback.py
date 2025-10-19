@@ -19,17 +19,20 @@ def main():
     
     if missing_vars:
         print(f"Missing variables: {missing_vars}")
-        print("This suggests Railway isn't injecting service variables properly.")
-        print("Please check your Railway service configuration.")
-        print("\nTroubleshooting steps:")
-        print("1. Go to your Railway service dashboard")
-        print("2. Check the 'Variables' tab")
-        print("3. Ensure variables are set at SERVICE level (not just project level)")
-        print("4. Make sure variable names match exactly:")
-        print("   - TELEGRAM_BOT_TOKEN")
-        print("   - TELEGRAM_CHAT_ID") 
-        print("   - ANTHROPIC_API_KEY")
-        print("   - TIMEZONE")
+        print("Railway isn't injecting service variables properly.")
+        print("Try: 1) Redeploy your service, or 2) Delete and re-add one variable")
+        print("For now, running a simple test...")
+        
+        # Just test that the app can start without the variables
+        print("\n=== Testing app startup (without variables) ===")
+        try:
+            import market_agent
+            print("✅ Market agent module imported successfully")
+            print("✅ All dependencies are working")
+            print("❌ Just need Railway to inject the environment variables")
+        except Exception as e:
+            print(f"❌ Error: {e}")
+        
         return False
     
     print("✅ All variables are present, starting market agent...")

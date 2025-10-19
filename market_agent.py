@@ -309,6 +309,111 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
         except Exception as e:
             logger.error(f"Error creating market summary: {e}")
 
+    async def create_market_summary_forced(self, session: str) -> None:
+        """Create and send a complete market summary (forced, bypasses trading day check)."""
+        try:
+            now = datetime.now(self.timezone)
+            timestamp = now.strftime('%Y-%m-%d %H:%M ET')
+            
+            logger.info(f"Creating forced {session} market summary at {timestamp}")
+            
+            # Check if it's a trading day
+            if not self.is_trading_day(now):
+                logger.info(f"Not a trading day: {now.date()}. Using most recent trading day data.")
+                # Use the most recent trading day data
+                market_data = await self.fetch_market_data_recent()
+                session = "post"  # Use post-market session for weekend data
+            else:
+                # Fetch current market data
+                market_data = await self.fetch_market_data()
+            
+            # Generate AI summary
+            ai_summary = await self.generate_summary(market_data, session, now)
+            
+            # Format final message
+            header = f"📊 **Market {session.title()} Summary** - {timestamp} (Manual)"
+            message = f"{header}\n\n{ai_summary}"
+            
+            # Send to Telegram
+            success = await self.send_telegram_message(message)
+            
+            if success:
+                logger.info(f"Successfully sent forced {session} market summary")
+            else:
+                logger.error(f"Failed to send forced {session} market summary")
+                
+        except Exception as e:
+            logger.error(f"Error creating forced market summary: {e}")
+
+    async def fetch_market_data_recent(self) -> Dict:
+        """Fetch market data from the most recent trading day."""
+        market_data = {}
+        
+        for ticker in self.all_tickers:
+            try:
+                # Get ticker object
+                stock = yf.Ticker(ticker)
+                
+                # Get historical data for the last 5 days to find most recent trading day
+                hist = stock.history(period="5d")
+                
+                if hist.empty:
+                    logger.warning(f"No historical data for {ticker}")
+                    market_data[ticker] = {
+                        'current': None,
+                        'open': None,
+                        'high': None,
+                        'low': None,
+                        'prev_close': None,
+                        'pct_change': None,
+                        'name': ticker,
+                        'error': 'No historical data'
+                    }
+                    continue
+                
+                # Get the most recent trading day data
+                latest_data = hist.iloc[-1]
+                prev_data = hist.iloc[-2] if len(hist) > 1 else latest_data
+                
+                current_price = latest_data['Close']
+                open_price = latest_data['Open']
+                high_price = latest_data['High']
+                low_price = latest_data['Low']
+                prev_close = prev_data['Close']
+                
+                # Calculate percentage change
+                if current_price and prev_close:
+                    pct_change = ((current_price - prev_close) / prev_close) * 100
+                else:
+                    pct_change = None
+                
+                market_data[ticker] = {
+                    'current': current_price,
+                    'open': open_price,
+                    'high': high_price,
+                    'low': low_price,
+                    'prev_close': prev_close,
+                    'pct_change': pct_change,
+                    'name': ticker
+                }
+                
+                logger.info(f"Fetched recent data for {ticker}: ${current_price:.2f} ({pct_change:+.2f}%)")
+                
+            except Exception as e:
+                logger.error(f"Error fetching recent data for {ticker}: {e}")
+                market_data[ticker] = {
+                    'current': None,
+                    'open': None,
+                    'high': None,
+                    'low': None,
+                    'prev_close': None,
+                    'pct_change': None,
+                    'name': ticker,
+                    'error': str(e)
+                }
+        
+        return market_data
+
     async def market_open_summary(self) -> None:
         """Trigger market open summary."""
         await self.create_market_summary("pre")
@@ -340,8 +445,8 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
             now = datetime.now(self.timezone)
             session = self.get_market_session(now)
             
-            # Create and send summary
-            await self.create_market_summary(session)
+            # Create and send summary (bypass trading day check for /now command)
+            await self.create_market_summary_forced(session)
             
         except Exception as e:
             logger.error(f"Error handling /now command: {e}")
