@@ -1,5 +1,6 @@
 annotated-types==0.7.0
 anyio==4.11.0
+APScheduler==3.10.4
 attrs==25.4.0
 beautifulsoup4==4.14.2
 certifi==2025.10.5
@@ -48,8 +49,8 @@ toolz==1.1.0
 typing-inspection==0.4.2
 typing_extensions==4.15.0
 tzdata==2025.2
+tzlocal==5.3.1
 urllib3==2.5.0
 uvicorn==0.38.0
 websockets==15.0.1
 yfinance==0.2.66
-apscheduler==3.10.4
