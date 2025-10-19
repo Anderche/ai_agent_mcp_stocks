@@ -502,58 +502,67 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
             logger.error(f"Error creating forced market summary: {e}")
 
     async def fetch_market_data_recent(self) -> Dict:
-        """Fetch market data from the most recent trading day."""
+        """Fetch market data from the most recent trading day using direct API."""
         market_data = {}
         
         for ticker in self.all_tickers:
             try:
-                # Get ticker object
-                stock = yf.Ticker(ticker)
+                # Use direct API for recent data (more reliable)
+                logger.info(f"Fetching recent data for {ticker} via direct API...")
+                result = await self.fetch_ticker_data_direct_api(ticker)
                 
-                # Get historical data for the last 5 days to find most recent trading day
-                hist = stock.history(period="5d")
-                
-                if hist.empty:
-                    logger.warning(f"No historical data for {ticker}")
-                    market_data[ticker] = {
-                        'current': None,
-                        'open': None,
-                        'high': None,
-                        'low': None,
-                        'prev_close': None,
-                        'pct_change': None,
-                        'name': ticker,
-                        'error': 'No historical data'
-                    }
-                    continue
-                
-                # Get the most recent trading day data
-                latest_data = hist.iloc[-1]
-                prev_data = hist.iloc[-2] if len(hist) > 1 else latest_data
-                
-                current_price = latest_data['Close']
-                open_price = latest_data['Open']
-                high_price = latest_data['High']
-                low_price = latest_data['Low']
-                prev_close = prev_data['Close']
-                
-                # Calculate percentage change
-                if current_price and prev_close:
-                    pct_change = ((current_price - prev_close) / prev_close) * 100
+                if result.get('current') is not None:
+                    logger.info(f"Recent data success for {ticker}: ${result['current']:.2f} ({result.get('pct_change', 0):+.2f}%)")
+                    market_data[ticker] = result
                 else:
-                    pct_change = None
-                
-                market_data[ticker] = {
-                    'current': current_price,
-                    'open': open_price,
-                    'high': high_price,
-                    'low': low_price,
-                    'prev_close': prev_close,
-                    'pct_change': pct_change,
-                    'name': ticker
-                }
-                
-                logger.info(f"Fetched recent data for {ticker}: ${current_price:.2f} ({pct_change:+.2f}%)")
+                    # Fallback to yfinance if direct API fails
+                    logger.warning(f"Direct API failed for {ticker}, trying yfinance...")
+                    stock = yf.Ticker(ticker)
+                    
+                    # Get historical data for the last 5 days to find most recent trading day
+                    hist = stock.history(period="5d")
+                    
+                    if hist.empty:
+                        logger.warning(f"No historical data for {ticker}")
+                        market_data[ticker] = {
+                            'current': None,
+                            'open': None,
+                            'high': None,
+                            'low': None,
+                            'prev_close': None,
+                            'pct_change': None,
+                            'name': ticker,
+                            'error': 'No historical data'
+                        }
+                        continue
+                    
+                    # Get the most recent trading day data
+                    latest_data = hist.iloc[-1]
+                    prev_data = hist.iloc[-2] if len(hist) > 1 else latest_data
+                    
+                    current_price = latest_data['Close']
+                    open_price = latest_data['Open']
+                    high_price = latest_data['High']
+                    low_price = latest_data['Low']
+                    prev_close = prev_data['Close']
+                    
+                    # Calculate percentage change
+                    if current_price and prev_close:
+                        pct_change = ((current_price - prev_close) / prev_close) * 100
+                    else:
+                        pct_change = None
+                    
+                    market_data[ticker] = {
+                        'current': current_price,
+                        'open': open_price,
+                        'high': high_price,
+                        'low': low_price,
+                        'prev_close': prev_close,
+                        'pct_change': pct_change,
+                        'name': ticker
+                    }
+                    
+                    logger.info(f"Fetched recent data for {ticker}: ${current_price:.2f} ({pct_change:+.2f}%)")
                 
             except Exception as e:
                 logger.error(f"Error fetching recent data for {ticker}: {e}")
