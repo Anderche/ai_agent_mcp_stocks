@@ -24,8 +24,10 @@ from apscheduler.triggers.cron import CronTrigger
 from dotenv import load_dotenv
 import pandas_market_calendars as mcal
 
-# Load environment variables
-load_dotenv()
+# Load environment variables (only for local development)
+# In production (Railway), environment variables are set directly
+if os.path.exists('.env'):
+    load_dotenv(override=False)
 
 # Configure logging
 logging.basicConfig(
@@ -439,10 +441,38 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
 async def main():
     """Main entry point."""
     try:
+        logger.info("Starting Market Agent initialization...")
+        
+        # Check environment variables first
+        required_vars = ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'ANTHROPIC_API_KEY']
+        missing_vars = []
+        
+        logger.info("Checking environment variables...")
+        for var in required_vars:
+            value = os.getenv(var)
+            if not value:
+                missing_vars.append(var)
+                logger.error(f"Missing: {var}")
+            else:
+                # Show first few characters for verification
+                logger.info(f"Found: {var} = {value[:8]}...")
+        
+        if missing_vars:
+            logger.error(f"Missing required environment variables: {missing_vars}")
+            logger.error("Please check your Railway environment variables in the dashboard")
+            raise ValueError(f"Missing environment variables: {missing_vars}")
+        
+        logger.info("Environment variables validated successfully")
+        
         agent = MarketAgent()
+        logger.info("Market Agent created successfully")
+        
         await agent.start()
     except Exception as e:
         logger.error(f"Failed to start Market Agent: {e}")
+        logger.error(f"Exception type: {type(e).__name__}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
         raise
 
 if __name__ == "__main__":
