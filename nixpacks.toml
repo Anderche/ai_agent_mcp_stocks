@@ -8,4 +8,4 @@ cmds = [
 ]
 
 [start]
-cmd = "python check_env.py && python market_agent.py"
+cmd = "python railway_test.py"
