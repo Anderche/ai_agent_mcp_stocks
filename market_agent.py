@@ -15,6 +15,7 @@ import json
 import yfinance as yf
 import pandas as pd
 import pytz
+import requests
 # Removed Anthropic import - using direct HTTP requests instead
 from telegram import Bot, Update
 from telegram.ext import Application, CommandHandler
@@ -82,14 +83,13 @@ class MarketAgent:
     async def fetch_ticker_data_direct_api(self, ticker: str) -> Dict:
         """Fetch data using direct Yahoo Finance API as fallback."""
         try:
-            import requests
             
             url = f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}"
             headers = {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
             }
             
-            response = requests.get(url, headers=headers, timeout=10)
+            response = requests.get(url, headers=headers, timeout=15)
             
             if response.status_code == 200:
                 data = response.json()
@@ -110,6 +110,7 @@ class MarketAgent:
                         else:
                             pct_change = None
                         
+                        logger.info(f"Direct API success for {ticker}: ${current_price:.2f} ({pct_change:+.2f}%)")
                         return {
                             'current': current_price,
                             'open': open_price,
@@ -119,8 +120,14 @@ class MarketAgent:
                             'pct_change': pct_change,
                             'name': ticker
                         }
+                else:
+                    logger.warning(f"Direct API: No chart data for {ticker}")
+            elif response.status_code == 429:
+                logger.warning(f"Direct API rate limited for {ticker}, will retry")
+                raise Exception("Rate limited")
+            else:
+                logger.error(f"Direct API failed for {ticker}: HTTP {response.status_code}")
             
-            logger.error(f"Direct API failed for {ticker}: HTTP {response.status_code}")
             return {
                 'current': None,
                 'open': None,
@@ -186,7 +193,19 @@ class MarketAgent:
         """Fetch data for a single ticker with retry logic."""
         for attempt in range(max_retries):
             try:
-                # Get ticker object
+                # Add initial delay to avoid rate limiting
+                if attempt > 0:
+                    await asyncio.sleep(2 ** attempt)  # Exponential backoff
+                
+                # Try direct API first since it's more reliable and not rate-limited
+                logger.info(f"Trying direct API for {ticker}...")
+                direct_result = await self.fetch_ticker_data_direct_api(ticker)
+                if direct_result.get('current') is not None:
+                    logger.info(f"Direct API success for {ticker}: ${direct_result['current']:.2f}")
+                    return direct_result
+                
+                # Fallback to yfinance if direct API fails
+                logger.info(f"Direct API failed for {ticker}, trying yfinance...")
                 stock = yf.Ticker(ticker)
                 
                 # Try fast_info first (more reliable and faster)
@@ -230,9 +249,8 @@ class MarketAgent:
                                 raise Exception("No historical data available")
                         except Exception as hist_error:
                             logger.warning(f"Historical data also failed for {ticker}: {hist_error}")
-                            # Final fallback: try direct API
-                            logger.info(f"Trying direct API for {ticker}...")
-                            return await self.fetch_ticker_data_direct_api(ticker)
+                            # Final fallback: return error
+                            raise Exception("All yfinance methods failed")
                 
                 # Calculate percentage change
                 if current_price and prev_close:
@@ -279,9 +297,9 @@ class MarketAgent:
         
         for i, ticker in enumerate(self.all_tickers):
             market_data[ticker] = await self.fetch_ticker_data_with_retry(ticker)
-            # Add small delay between requests to avoid rate limiting
+            # Add longer delay between requests to avoid rate limiting
             if i < len(self.all_tickers) - 1:
-                await asyncio.sleep(1)
+                await asyncio.sleep(3)  # Increased from 1 to 3 seconds
         
         return market_data
 
