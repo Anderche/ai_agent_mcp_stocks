@@ -1,0 +1,22 @@
+version: '3.8'
+
+services:
+  market-agent:
+    build: .
+    container_name: market-agent
+    restart: unless-stopped
+    environment:
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - EXTRA_TICKERS=${EXTRA_TICKERS:-}
+      - TIMEZONE=${TIMEZONE:-US/Eastern}
+    volumes:
+      - ./logs:/app/logs
+      - ./.env:/app/.env:ro
+    networks:
+      - market-agent-network
+
+networks:
+  market-agent-network:
+    driver: bridge
