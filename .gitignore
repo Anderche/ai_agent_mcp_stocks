@@ -52,8 +52,4 @@ Thumbs.db
 .dockerignore
 
 # Documentation
-.reference.md
-ENHANCED_FEATURES.md
-IMPLEMENTATION_SUMMARY.md
-MCP_INTEGRATION_SUMMARY.md
-_technical_specification.md
+planning/
