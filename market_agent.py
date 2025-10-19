@@ -79,6 +79,72 @@ class MarketAgent:
         if self.additional_tickers:
             logger.info(f"Additional tickers: {self.additional_tickers}")
 
+    async def fetch_ticker_data_direct_api(self, ticker: str) -> Dict:
+        """Fetch data using direct Yahoo Finance API as fallback."""
+        try:
+            import requests
+            
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}"
+            headers = {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+            }
+            
+            response = requests.get(url, headers=headers, timeout=10)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if 'chart' in data and 'result' in data['chart'] and data['chart']['result']:
+                    result = data['chart']['result'][0]
+                    if 'meta' in result:
+                        meta = result['meta']
+                        
+                        current_price = meta.get('regularMarketPrice')
+                        open_price = meta.get('regularMarketOpen')
+                        high_price = meta.get('regularMarketDayHigh')
+                        low_price = meta.get('regularMarketDayLow')
+                        prev_close = meta.get('previousClose')
+                        
+                        # Calculate percentage change
+                        if current_price and prev_close:
+                            pct_change = ((current_price - prev_close) / prev_close) * 100
+                        else:
+                            pct_change = None
+                        
+                        return {
+                            'current': current_price,
+                            'open': open_price,
+                            'high': high_price,
+                            'low': low_price,
+                            'prev_close': prev_close,
+                            'pct_change': pct_change,
+                            'name': ticker
+                        }
+            
+            logger.error(f"Direct API failed for {ticker}: HTTP {response.status_code}")
+            return {
+                'current': None,
+                'open': None,
+                'high': None,
+                'low': None,
+                'prev_close': None,
+                'pct_change': None,
+                'name': ticker,
+                'error': f'Direct API failed: HTTP {response.status_code}'
+            }
+            
+        except Exception as e:
+            logger.error(f"Direct API error for {ticker}: {e}")
+            return {
+                'current': None,
+                'open': None,
+                'high': None,
+                'low': None,
+                'prev_close': None,
+                'pct_change': None,
+                'name': ticker,
+                'error': str(e)
+            }
+
     def is_trading_day(self, date: datetime) -> bool:
         """Check if the given date is a U.S. trading day."""
         try:
@@ -87,6 +153,22 @@ class MarketAgent:
         except Exception as e:
             logger.error(f"Error checking trading day: {e}")
             return False
+
+    def get_previous_trading_day(self, date: datetime) -> datetime:
+        """Get the most recent trading day before the given date."""
+        try:
+            # Look back up to 10 days to find the previous trading day
+            for days_back in range(1, 11):
+                check_date = date - timedelta(days=days_back)
+                if self.is_trading_day(check_date):
+                    return check_date
+            
+            # If no trading day found in the last 10 days, return 5 days ago as fallback
+            logger.warning(f"No trading day found in last 10 days, using {date - timedelta(days=5)}")
+            return date - timedelta(days=5)
+        except Exception as e:
+            logger.error(f"Error getting previous trading day: {e}")
+            return date - timedelta(days=1)
 
     def get_market_session(self, now: datetime) -> str:
         """Determine current market session based on time."""
@@ -100,31 +182,57 @@ class MarketAgent:
         else:
             return "post"
 
-    async def fetch_market_data(self) -> Dict:
-        """Fetch current market data for all tickers."""
-        market_data = {}
-        
-        for ticker in self.all_tickers:
+    async def fetch_ticker_data_with_retry(self, ticker: str, max_retries: int = 3) -> Dict:
+        """Fetch data for a single ticker with retry logic."""
+        for attempt in range(max_retries):
             try:
                 # Get ticker object
                 stock = yf.Ticker(ticker)
                 
-                # Try to get detailed info first
+                # Try fast_info first (more reliable and faster)
                 try:
-                    info = stock.info
-                    current_price = info.get('currentPrice', info.get('regularMarketPrice'))
-                    open_price = info.get('open', info.get('regularMarketOpen'))
-                    high_price = info.get('dayHigh', info.get('regularMarketDayHigh'))
-                    low_price = info.get('dayLow', info.get('regularMarketDayLow'))
-                    prev_close = info.get('previousClose', info.get('regularMarketPreviousClose'))
-                except:
-                    # Fallback to fast_info
                     fast_info = stock.fast_info
                     current_price = fast_info.get('lastPrice')
                     open_price = fast_info.get('open')
                     high_price = fast_info.get('dayHigh')
                     low_price = fast_info.get('dayLow')
                     prev_close = fast_info.get('previousClose')
+                    name = ticker  # fast_info doesn't have company name
+                    
+                    # Validate we got the essential data
+                    if current_price is None:
+                        raise Exception("No current price in fast_info")
+                except Exception as fast_error:
+                    logger.warning(f"Fast info failed for {ticker}, trying detailed info: {fast_error}")
+                    # Fallback to detailed info
+                    try:
+                        info = stock.info
+                        current_price = info.get('currentPrice', info.get('regularMarketPrice'))
+                        open_price = info.get('open', info.get('regularMarketOpen'))
+                        high_price = info.get('dayHigh', info.get('regularMarketDayHigh'))
+                        low_price = info.get('dayLow', info.get('regularMarketDayLow'))
+                        prev_close = info.get('previousClose', info.get('regularMarketPreviousClose'))
+                        name = info.get('longName', ticker)
+                    except Exception as info_error:
+                        logger.warning(f"Detailed info also failed for {ticker}: {info_error}")
+                        # Try historical data as last resort
+                        try:
+                            hist = stock.history(period="1d")
+                            if not hist.empty:
+                                latest = hist.iloc[-1]
+                                current_price = latest['Close']
+                                open_price = latest['Open']
+                                high_price = latest['High']
+                                low_price = latest['Low']
+                                prev_close = latest['Close']  # Use close as prev_close for now
+                                name = ticker
+                            else:
+                                raise Exception("No historical data available")
+                        except Exception as hist_error:
+                            logger.warning(f"Historical data also failed for {ticker}: {hist_error}")
+                            # Final fallback: try direct API
+                            logger.info(f"Trying direct API for {ticker}...")
+                            return await self.fetch_ticker_data_direct_api(ticker)
                 
                 # Calculate percentage change
                 if current_price and prev_close:
@@ -132,30 +240,48 @@ class MarketAgent:
                 else:
                     pct_change = None
                 
-                market_data[ticker] = {
+                result = {
                     'current': current_price,
                     'open': open_price,
                     'high': high_price,
                     'low': low_price,
                     'prev_close': prev_close,
                     'pct_change': pct_change,
-                    'name': info.get('longName', ticker)
+                    'name': name
                 }
                 
                 logger.info(f"Fetched data for {ticker}: ${current_price:.2f} ({pct_change:+.2f}%)")
+                return result
                 
             except Exception as e:
-                logger.error(f"Error fetching data for {ticker}: {e}")
-                market_data[ticker] = {
-                    'current': None,
-                    'open': None,
-                    'high': None,
-                    'low': None,
-                    'prev_close': None,
-                    'pct_change': None,
-                    'name': ticker,
-                    'error': str(e)
-                }
+                logger.warning(f"Attempt {attempt + 1} failed for {ticker}: {e}")
+                if attempt < max_retries - 1:
+                    # Exponential backoff: wait 2^attempt seconds
+                    wait_time = 2 ** attempt
+                    logger.info(f"Retrying {ticker} in {wait_time} seconds...")
+                    await asyncio.sleep(wait_time)
+                else:
+                    logger.error(f"All {max_retries} attempts failed for {ticker}: {e}")
+                    return {
+                        'current': None,
+                        'open': None,
+                        'high': None,
+                        'low': None,
+                        'prev_close': None,
+                        'pct_change': None,
+                        'name': ticker,
+                        'error': str(e)
+                    }
+
+    async def fetch_market_data(self) -> Dict:
+        """Fetch current market data for all tickers."""
+        market_data = {}
+        
+        for i, ticker in enumerate(self.all_tickers):
+            market_data[ticker] = await self.fetch_ticker_data_with_retry(ticker)
+            # Add small delay between requests to avoid rate limiting
+            if i < len(self.all_tickers) - 1:
+                await asyncio.sleep(1)
         
         return market_data
 
