@@ -18,6 +18,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY market_agent.py .
 COPY railway_test.py .
 COPY check_env.py .
+COPY run_with_fallback.py .
 
 # Create logs directory
 RUN mkdir -p /app/logs
@@ -31,4 +32,4 @@ ENV PORT=8000
 EXPOSE 8000
 
 # Run the application
-CMD ["python", "railway_test.py"]
+CMD ["python", "run_with_fallback.py"]
