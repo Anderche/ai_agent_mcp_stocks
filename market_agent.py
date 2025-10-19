@@ -461,17 +461,21 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
         """Create and send a complete market summary (forced, bypasses trading day check)."""
         try:
             now = datetime.now(self.timezone)
-            timestamp = now.strftime('%Y-%m-%d %H:%M ET')
-            
-            logger.info(f"Creating forced {session} market summary at {timestamp}")
             
             # Check if it's a trading day
             if not self.is_trading_day(now):
                 logger.info(f"Not a trading day: {now.date()}. Using most recent trading day data.")
+                # Get the previous trading day for the timestamp
+                previous_trading_day = self.get_previous_trading_day(now)
+                timestamp = previous_trading_day.strftime('%Y-%m-%d %H:%M ET')
+                logger.info(f"Using previous trading day timestamp: {timestamp}")
                 # Use the most recent trading day data
                 market_data = await self.fetch_market_data_recent()
                 session = "post"  # Use post-market session for weekend data
             else:
+                # It's a trading day, use current time
+                timestamp = now.strftime('%Y-%m-%d %H:%M ET')
+                logger.info(f"Creating forced {session} market summary at {timestamp}")
                 # Fetch current market data
                 market_data = await self.fetch_market_data()
             
