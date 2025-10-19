@@ -16,6 +16,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
 COPY market_agent.py .
+COPY railway_test.py .
+COPY check_env.py .
 
 # Create logs directory
 RUN mkdir -p /app/logs
@@ -29,4 +31,4 @@ ENV PORT=8000
 EXPOSE 8000
 
 # Run the application
-CMD ["python", "market_agent.py"]
+CMD ["python", "railway_test.py"]
