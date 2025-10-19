@@ -487,8 +487,15 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
                 else:
                     logger.info(f"{ticker}: ${data.get('current', 'N/A')} ({data.get('pct_change', 'N/A')}%)")
             
-            # Generate AI summary
-            ai_summary = await self.generate_summary(market_data, session, now)
+            # Generate AI summary with corrected timestamp
+            if not self.is_trading_day(now):
+                # Use the previous trading day datetime for AI context
+                ai_timestamp = previous_trading_day
+            else:
+                # Use current datetime for trading days
+                ai_timestamp = now
+            
+            ai_summary = await self.generate_summary(market_data, session, ai_timestamp)
             
             # Format final message
             header = f"📊 **Market {session.title()} Summary** - {timestamp} (Manual)"
