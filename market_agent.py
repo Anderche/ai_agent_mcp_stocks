@@ -16,7 +16,8 @@ import yfinance as yf
 import pandas as pd
 import pytz
 # Removed Anthropic import - using direct HTTP requests instead
-from telegram import Bot
+from telegram import Bot, Update
+from telegram.ext import Application, CommandHandler
 from telegram.error import TelegramError
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -53,6 +54,7 @@ class MarketAgent:
         
         # Initialize clients
         self.telegram_bot = Bot(token=self.telegram_token)
+        self.application = Application.builder().token(self.telegram_token).build()
         # Store API key for direct HTTP requests (avoiding proxies issue)
         self.anthropic_api_key = self.anthropic_api_key
         self.scheduler = AsyncIOScheduler(timezone=self.timezone)
@@ -313,6 +315,39 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
         """Trigger market close summary."""
         await self.create_market_summary("post")
 
+    async def mid_morning_summary(self) -> None:
+        """Trigger mid-morning summary."""
+        await self.create_market_summary("regular")
+
+    async def midday_summary(self) -> None:
+        """Trigger midday summary."""
+        await self.create_market_summary("regular")
+
+    async def now_command(self, update: Update, context) -> None:
+        """Handle /now command to trigger immediate market summary."""
+        try:
+            # Check if message is from authorized chat
+            if str(update.effective_chat.id) != self.telegram_chat_id:
+                await update.message.reply_text("Unauthorized access.")
+                return
+            
+            # Send acknowledgment
+            await update.message.reply_text("📊 Generating market summary...")
+            
+            # Determine session based on current time
+            now = datetime.now(self.timezone)
+            session = self.get_market_session(now)
+            
+            # Create and send summary
+            await self.create_market_summary(session)
+            
+        except Exception as e:
+            logger.error(f"Error handling /now command: {e}")
+            try:
+                await update.message.reply_text(f"Error generating summary: {str(e)}")
+            except:
+                pass
+
     async def intraday_snapshot(self) -> None:
         """Create intraday snapshot if launched during market hours."""
         session = self.get_market_session(datetime.now(self.timezone))
@@ -321,25 +356,46 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
 
     def setup_scheduler(self) -> None:
         """Set up the scheduling system."""
-        # Market open at 9:31 ET
+        # Market open at 9:33 ET
         self.scheduler.add_job(
             self.market_open_summary,
-            trigger=CronTrigger(hour=9, minute=31, timezone=self.timezone),
+            trigger=CronTrigger(hour=9, minute=33, timezone=self.timezone),
             id='market_open',
             name='Market Open Summary',
             replace_existing=True
         )
         
-        # Market close at 16:01 ET
+        # Mid-morning update at 9:45 ET
+        self.scheduler.add_job(
+            self.mid_morning_summary,
+            trigger=CronTrigger(hour=9, minute=45, timezone=self.timezone),
+            id='mid_morning',
+            name='Mid-Morning Update',
+            replace_existing=True
+        )
+        
+        # Midday update at 11:11 ET
+        self.scheduler.add_job(
+            self.midday_summary,
+            trigger=CronTrigger(hour=11, minute=11, timezone=self.timezone),
+            id='midday',
+            name='Midday Update',
+            replace_existing=True
+        )
+        
+        # Market close at 15:59 ET
         self.scheduler.add_job(
             self.market_close_summary,
-            trigger=CronTrigger(hour=16, minute=1, timezone=self.timezone),
+            trigger=CronTrigger(hour=15, minute=59, timezone=self.timezone),
             id='market_close',
             name='Market Close Summary',
             replace_existing=True
         )
         
-        logger.info("Scheduler configured for 9:31 ET and 16:01 ET")
+        logger.info("Scheduler configured for 9:33 ET, 9:45 ET, 11:11 ET, and 15:59 ET")
+        
+        # Add command handlers
+        self.application.add_handler(CommandHandler("now", self.now_command))
 
     async def start(self) -> None:
         """Start the market agent."""
@@ -352,6 +408,12 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
             # Start scheduler
             self.scheduler.start()
             logger.info("Scheduler started")
+            
+            # Start Telegram bot
+            await self.application.initialize()
+            await self.application.start()
+            await self.application.updater.start_polling()
+            logger.info("Telegram bot started with /now command")
             
             # Check if we should send an intraday snapshot
             await self.intraday_snapshot()
@@ -366,6 +428,11 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
         except Exception as e:
             logger.error(f"Unexpected error in main loop: {e}")
         finally:
+            # Shutdown Telegram bot
+            if hasattr(self, 'application'):
+                await self.application.stop()
+                await self.application.shutdown()
+            
             self.scheduler.shutdown()
             logger.info("Market Agent stopped")
 
