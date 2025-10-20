@@ -424,11 +424,29 @@ class SimpleAgentiveEngine:
         """Extract search terms from query."""
         # Remove common words and extract meaningful terms
         stop_words = {
-            "what", "is", "are", "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of", "with", "by"
+            "what", "is", "are", "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of", "with", "by",
+            "show", "me", "latest", "about", "news", "what's", "whats", "get", "find", "search"
         }
         
         words = query.lower().split()
         search_terms = [word for word in words if word not in stop_words and len(word) > 2]
+        
+        # If no meaningful terms found, try to extract stock symbols
+        if not search_terms:
+            # Look for common stock symbols
+            symbols = []
+            query_upper = query.upper()
+            common_symbols = [
+                "SPY", "QQQ", "VXX", "SVXY", "AAPL", "MSFT", "GOOGL", "TSLA", 
+                "NVDA", "AMZN", "META", "NFLX", "AMD", "INTC", "CRM", "ORCL"
+            ]
+            
+            for symbol in common_symbols:
+                if symbol in query_upper:
+                    symbols.append(symbol)
+            
+            if symbols:
+                return " ".join(symbols)
         
         return " ".join(search_terms) if search_terms else "market news"
     

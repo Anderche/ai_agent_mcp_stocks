@@ -55,8 +55,6 @@ class FinancialMCPServer:
         self.fred_api_key = os.getenv('FRED_API_KEY')
         
         # Log environment variable status for debugging
-        logger.info(f"NEWS_API_KEY found: {bool(os.getenv('NEWS_API_KEY'))}")
-        logger.info(f"NEWSAPIKEY found: {bool(os.getenv('NEWSAPIKEY'))}")
         logger.info(f"News API key configured: {bool(self.news_api_key)}")
         logger.info(f"FRED_API_KEY found: {bool(self.fred_api_key)}")
         
@@ -257,6 +255,7 @@ class FinancialMCPServer:
         """Search for financial news articles."""
         try:
             if not self.news_api_key:
+                logger.error("News API key not configured")
                 return [{"error": "News API key not configured. Please set NEWS_API_KEY or NEWSAPIKEY environment variable. Get a free key at https://newsapi.org/register"}]
             
             # Check cache first
@@ -265,18 +264,18 @@ class FinancialMCPServer:
                 logger.info(f"Returning cached news for query: {query}")
                 return cached_data
             
-            # Calculate date range
+            # Calculate date range - use broader ranges to ensure we get results
             now = datetime.now()
             if timeframe == "1h":
-                from_date = now - timedelta(hours=1)
+                from_date = now - timedelta(days=1)  # Use 1 day for 1h to ensure results
             elif timeframe == "24h":
-                from_date = now - timedelta(days=1)
+                from_date = now - timedelta(days=3)  # Use 3 days for 24h to ensure results
             elif timeframe == "7d":
                 from_date = now - timedelta(days=7)
             elif timeframe == "30d":
                 from_date = now - timedelta(days=30)
             else:
-                from_date = now - timedelta(days=1)
+                from_date = now - timedelta(days=3)  # Default to 3 days to ensure results
             
             # Search news
             url = "https://newsapi.org/v2/everything"
@@ -304,12 +303,16 @@ class FinancialMCPServer:
                         "source": article.get("source", {}).get("name", "")
                     })
                 
+                logger.info(f"Found {len(articles)} news articles for query: {query}")
+                
                 # Cache the results
                 self._cache_data("news", query, articles)
                 
                 return articles
             else:
-                return [{"error": f"News API error: {response.status_code}"}]
+                logger.error(f"News API error: {response.status_code}")
+                logger.error(f"Response text: {response.text}")
+                return [{"error": f"News API error: {response.status_code} - {response.text}"}]
                 
         except Exception as e:
             logger.error(f"Error in search_financial_news: {e}")
