@@ -210,7 +210,11 @@ class SimpleAgentiveEngine:
                 return f"❌ No news data received for: {search_terms}"
             
             if isinstance(news_data, list) and len(news_data) > 0 and "error" in news_data[0]:
-                return f"❌ Error fetching news: {news_data[0]['error']}"
+                error_msg = news_data[0]['error']
+                if "News API key not configured" in error_msg:
+                    return f"❌ {error_msg}\n\n💡 To enable news search, please:\n1. Get a free NewsAPI key at https://newsapi.org/register\n2. Add NEWS_API_KEY to your environment variables\n3. Restart the application"
+                else:
+                    return f"❌ Error fetching news: {error_msg}"
             
             if not news_data or (isinstance(news_data, list) and len(news_data) == 0):
                 return f"❌ No news found for: {search_terms}"

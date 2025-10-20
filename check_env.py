@@ -12,7 +12,7 @@ def main():
     print(f"Current working directory: {os.getcwd()}")
     
     required_vars = ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'ANTHROPIC_API_KEY']
-    optional_vars = ['TIMEZONE', 'EXTRA_TICKERS']
+    optional_vars = ['TIMEZONE', 'EXTRA_TICKERS', 'NEWS_API_KEY', 'FRED_API_KEY']
     
     print(f"\nTotal environment variables: {len(os.environ)}")
     
@@ -36,7 +36,7 @@ def main():
     
     print("\nAll environment variables (filtered):")
     for key, value in os.environ.items():
-        if any(req in key.upper() for req in ['TELEGRAM', 'ANTHROPIC', 'TIMEZONE', 'TICKER', 'RAILWAY']):
+        if any(req in key.upper() for req in ['TELEGRAM', 'ANTHROPIC', 'TIMEZONE', 'TICKER', 'RAILWAY', 'NEWS', 'FRED']):
             print(f"{key}: {value[:20]}...")
     
     print(f"\nMissing required variables: {missing_count}")

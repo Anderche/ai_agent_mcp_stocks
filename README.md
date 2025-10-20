@@ -27,6 +27,8 @@ Edit `.env` with your credentials:
 TELEGRAM_BOT_TOKEN=your_telegram_bot_token_here
 TELEGRAM_CHAT_ID=your_telegram_chat_id_here
 ANTHROPIC_API_KEY=your_anthropic_api_key_here
+NEWS_API_KEY=your_news_api_key_here
+FRED_API_KEY=your_fred_api_key_here
 EXTRA_TICKERS=AAPL,MSFT,GOOGL
 TIMEZONE=US/Eastern
 ```
@@ -58,6 +60,15 @@ docker-compose up -d
 2. Create an API key
 3. Add it to your `.env` file
 
+### 5. Getting NewsAPI Key (Optional)
+
+1. Visit [NewsAPI Registration](https://newsapi.org/register)
+2. Sign up for a free account
+3. Copy your API key
+4. Add it to your `.env` file as `NEWS_API_KEY`
+
+**Note**: Without a NewsAPI key, the enhanced agent will show "News API key not configured" for news-related queries.
+
 ## Configuration
 
 ### Environment Variables
@@ -67,6 +78,7 @@ docker-compose up -d
 | `TELEGRAM_BOT_TOKEN` | Yes | Your Telegram bot token |
 | `TELEGRAM_CHAT_ID` | Yes | Target chat/group ID |
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key for Claude |
+| `NEWS_API_KEY` | No | NewsAPI key for financial news (get free at https://newsapi.org/register) |
 | `FRED_API_KEY` | No | FRED API key for Treasury yield data (get free at https://fred.stlouisfed.org/docs/api/api_key.html) |
 | `EXTRA_TICKERS` | No | Comma-separated additional tickers |
 | `TIMEZONE` | No | Timezone (default: US/Eastern) |
