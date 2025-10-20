@@ -120,6 +120,35 @@ class FinancialMCPClient:
             "symbol": symbol,
             "threshold": threshold
         })
+    
+    async def get_sector_performance(self) -> Dict[str, Any]:
+        """Get sector performance data using MCP."""
+        return await self.call_tool("get_sector_performance", {})
+    
+    async def get_economic_calendar(self, timeframe: str = "today") -> List[Dict[str, Any]]:
+        """Get economic calendar using MCP."""
+        result = await self.call_tool("get_economic_calendar", {
+            "timeframe": timeframe
+        })
+        return result if isinstance(result, list) else [result]
+    
+    async def get_market_breadth(self) -> Dict[str, Any]:
+        """Get market breadth indicators using MCP."""
+        return await self.call_tool("get_market_breadth", {})
+    
+    async def get_options_flow(self) -> Dict[str, Any]:
+        """Get options flow data using MCP."""
+        return await self.call_tool("get_options_flow", {})
+    
+    async def get_institutional_flows(self) -> Dict[str, Any]:
+        """Get institutional flow data using MCP."""
+        return await self.call_tool("get_institutional_flows", {})
+    
+    async def get_correlation_analysis(self, symbols: List[str]) -> Dict[str, Any]:
+        """Get correlation analysis using MCP."""
+        return await self.call_tool("get_correlation_analysis", {
+            "symbols": symbols
+        })
 
 # Example usage
 async def main():
