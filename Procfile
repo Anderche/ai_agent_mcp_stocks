@@ -1,1 +1,1 @@
-worker: python market_agent.py
+worker: python run_with_fallback.py

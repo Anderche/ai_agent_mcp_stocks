@@ -692,11 +692,40 @@ Tone: {tone}. Be factual, avoid speculation, focus on data-driven insights."""
             self.scheduler.start()
             logger.info("Scheduler started")
             
-            # Start Telegram bot
+            # Start Telegram bot with webhook cleanup
+            try:
+                # Delete any existing webhook to avoid conflicts
+                await self.telegram_bot.delete_webhook(drop_pending_updates=True)
+                logger.info("Deleted existing webhook")
+            except Exception as e:
+                logger.warning(f"Could not delete webhook: {e}")
+            
             await self.application.initialize()
             await self.application.start()
-            await self.application.updater.start_polling()
-            logger.info("Telegram bot started with /now command")
+            
+            # Start polling with retry logic for conflict errors
+            max_retries = 3
+            for attempt in range(max_retries):
+                try:
+                    await self.application.updater.start_polling()
+                    logger.info("Telegram bot started with /now command")
+                    break
+                except Exception as e:
+                    if "Conflict" in str(e) and "getUpdates" in str(e):
+                        logger.warning(f"Telegram conflict error (attempt {attempt + 1}/{max_retries}): {e}")
+                        if attempt < max_retries - 1:
+                            await asyncio.sleep(5 * (attempt + 1))  # Exponential backoff
+                            # Try to delete webhook again
+                            try:
+                                await self.telegram_bot.delete_webhook(drop_pending_updates=True)
+                                logger.info("Deleted webhook on retry")
+                            except:
+                                pass
+                        else:
+                            logger.error("Failed to start Telegram bot after all retries")
+                            raise
+                    else:
+                        raise
             
             # Check if we should send an intraday snapshot
             await self.intraday_snapshot()

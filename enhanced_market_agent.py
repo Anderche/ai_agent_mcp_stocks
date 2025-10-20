@@ -23,9 +23,16 @@ from apscheduler.triggers.cron import CronTrigger
 from dotenv import load_dotenv
 import pandas_market_calendars as mcal
 
-# Import our MCP components
-from mcp_client import FinancialMCPClient
-from agentive_engine import SimpleAgentiveEngine
+# Import our MCP components with fallback
+try:
+    from mcp_client import FinancialMCPClient
+    from agentive_engine import SimpleAgentiveEngine
+    MCP_AVAILABLE = True
+except ImportError as e:
+    logger.warning(f"MCP components not available: {e}")
+    FinancialMCPClient = None
+    SimpleAgentiveEngine = None
+    MCP_AVAILABLE = False
 
 # Load environment variables
 if os.path.exists('.env'):
@@ -61,9 +68,23 @@ class EnhancedMarketAgent:
         self.application = Application.builder().token(self.telegram_token).build()
         self.scheduler = AsyncIOScheduler(timezone=self.timezone)
         
-        # Initialize MCP components
-        self.mcp_client = FinancialMCPClient()
-        self.agentive_engine = SimpleAgentiveEngine()
+        # Initialize MCP components with fallback
+        if MCP_AVAILABLE:
+            try:
+                self.mcp_client = FinancialMCPClient()
+                self.agentive_engine = SimpleAgentiveEngine()
+                self.mcp_available = True
+                logger.info("MCP components initialized successfully")
+            except Exception as e:
+                logger.error(f"Failed to initialize MCP components: {e}")
+                self.mcp_client = None
+                self.agentive_engine = None
+                self.mcp_available = False
+        else:
+            self.mcp_client = None
+            self.agentive_engine = None
+            self.mcp_available = False
+            logger.warning("MCP components not available, running in fallback mode")
         
         # Core tickers
         self.core_tickers = ['SPY', 'QQQ', 'VXX', 'SVXY', 'ARKG', 'IWM', 'US02Y', 'US03M']
@@ -78,7 +99,10 @@ class EnhancedMarketAgent:
         self.user_sessions = {}
         
         logger.info(f"Enhanced Market Agent initialized with {len(self.all_tickers)} tickers")
-        logger.info("MCP Server and Agentive Engine ready")
+        if self.mcp_available and self.mcp_client:
+            logger.info("MCP Server and Agentive Engine ready")
+        else:
+            logger.info("Running in fallback mode without MCP components")
 
     def is_trading_day(self, date: datetime) -> bool:
         """Check if the given date is a U.S. trading day."""
@@ -114,6 +138,14 @@ class EnhancedMarketAgent:
             
             # Send acknowledgment
             await update.message.reply_text("🤖 Analyzing your query...")
+            
+            # Check if MCP components are available
+            if not self.agentive_engine:
+                await update.message.reply_text(
+                    "❌ Enhanced features temporarily unavailable. "
+                    "Please use /now for market summaries or try again later."
+                )
+                return
             
             # Analyze query and determine tool type
             tool_type = await self.agentive_engine.analyze_query(query)
@@ -203,8 +235,16 @@ Just ask me anything about the markets! 🚀
             
             logger.info(f"Creating {session} market summary at {timestamp}")
             
-            # Use MCP client to get market data
-            market_data = await self.mcp_client.get_market_data(self.all_tickers, "1d")
+            # Use MCP client to get market data (with fallback)
+            if self.mcp_client:
+                try:
+                    market_data = await self.mcp_client.get_market_data(self.all_tickers, "1d")
+                except Exception as e:
+                    logger.warning(f"MCP client failed, using fallback: {e}")
+                    market_data = await self.get_market_data_fallback()
+            else:
+                logger.info("Using fallback market data method")
+                market_data = await self.get_market_data_fallback()
             
             # Generate AI summary using Claude
             ai_summary = await self.generate_enhanced_summary(market_data, session, now)
@@ -405,6 +445,10 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
         try:
             context_parts = []
             
+            # Check if MCP client is available
+            if not self.mcp_client:
+                return "Enhanced context unavailable (MCP components not available)"
+            
             # Get VIX volatility metrics
             vix_data = await self.mcp_client.get_volatility_metrics("^VIX")
             if "error" not in vix_data:
@@ -435,6 +479,23 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
                     news_sentiment = "Neutral"
                 context_parts.append(f"News Sentiment: {news_sentiment}")
             
+            # Get correlation analysis (using available method)
+            correlation_data = await self.mcp_client.analyze_correlation(["SPY", "QQQ", "IWM", "VXX"])
+            if "error" not in correlation_data:
+                correlations = correlation_data.get("correlations", {})
+                if correlations:
+                    # Calculate average correlation
+                    corr_values = [v for v in correlations.values() if isinstance(v, (int, float))]
+                    if corr_values:
+                        avg_correlation = sum(corr_values) / len(corr_values)
+                        if avg_correlation > 0.8:
+                            correlation_regime = "High Correlation (Risk-On)"
+                        elif avg_correlation < 0.3:
+                            correlation_regime = "Low Correlation (Risk-Off)"
+                        else:
+                            correlation_regime = "Normal Correlation"
+                        context_parts.append(f"Correlation Regime: {correlation_regime}")
+            
             # Get sector performance data
             sector_data = await self.mcp_client.get_sector_performance()
             if "error" not in sector_data:
@@ -445,7 +506,7 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
             
             # Get economic calendar highlights
             econ_data = await self.mcp_client.get_economic_calendar("today")
-            if "error" not in econ_data:
+            if "error" not in econ_data[0]:
                 important_events = [event for event in econ_data if event.get("importance", "").lower() == "high"]
                 if important_events:
                     context_parts.append(f"High Impact Events Today: {len(important_events)}")
@@ -481,7 +542,7 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
                     flow_direction = f"Institutional Selling (-${abs(net_flow):,.0f}M)"
                 context_parts.append(f"Institutional Flow: {flow_direction}")
             
-            # Get correlation analysis
+            # Get correlation analysis (using the dedicated method)
             correlation_data = await self.mcp_client.get_correlation_analysis(["SPY", "QQQ", "IWM", "VXX"])
             if "error" not in correlation_data:
                 avg_correlation = correlation_data.get("average_correlation", 0)
@@ -527,6 +588,60 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
                 return False
         
         return False
+
+    async def get_market_data_fallback(self) -> Dict:
+        """Fallback method to get market data without MCP client."""
+        try:
+            import yfinance as yf
+            market_data = {}
+            
+            for ticker in self.all_tickers:
+                try:
+                    stock = yf.Ticker(ticker)
+                    info = stock.info
+                    
+                    current_price = info.get('currentPrice', info.get('regularMarketPrice'))
+                    open_price = info.get('open', info.get('regularMarketOpen'))
+                    high_price = info.get('dayHigh', info.get('regularMarketDayHigh'))
+                    low_price = info.get('dayLow', info.get('regularMarketDayLow'))
+                    prev_close = info.get('previousClose', info.get('regularMarketPreviousClose'))
+                    
+                    # Calculate percentage change
+                    if current_price and prev_close:
+                        pct_change = ((current_price - prev_close) / prev_close) * 100
+                    else:
+                        pct_change = 0
+                    
+                    market_data[ticker] = {
+                        'current_price': current_price or 0,
+                        'change_percent': pct_change,
+                        'volume': info.get('volume', 0),
+                        'high': high_price or current_price or 0,
+                        'low': low_price or current_price or 0,
+                        'fifty_two_week_high': info.get('fiftyTwoWeekHigh', 0),
+                        'fifty_two_week_low': info.get('fiftyTwoWeekLow', 0)
+                    }
+                    
+                    logger.info(f"Fallback data for {ticker}: ${current_price:.2f} ({pct_change:+.2f}%)")
+                    
+                except Exception as e:
+                    logger.error(f"Error fetching fallback data for {ticker}: {e}")
+                    market_data[ticker] = {
+                        'current_price': 0,
+                        'change_percent': 0,
+                        'volume': 0,
+                        'high': 0,
+                        'low': 0,
+                        'fifty_two_week_high': 0,
+                        'fifty_two_week_low': 0,
+                        'error': str(e)
+                    }
+            
+            return market_data
+            
+        except Exception as e:
+            logger.error(f"Error in fallback market data: {e}")
+            return {}
 
     def setup_scheduler(self) -> None:
         """Set up the scheduling system."""
@@ -603,11 +718,40 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
             self.scheduler.start()
             logger.info("Enhanced scheduler started")
             
-            # Start Telegram bot
+            # Start Telegram bot with webhook cleanup
+            try:
+                # Delete any existing webhook to avoid conflicts
+                await self.telegram_bot.delete_webhook(drop_pending_updates=True)
+                logger.info("Deleted existing webhook")
+            except Exception as e:
+                logger.warning(f"Could not delete webhook: {e}")
+            
             await self.application.initialize()
             await self.application.start()
-            await self.application.updater.start_polling()
-            logger.info("Enhanced Telegram bot started with natural language processing")
+            
+            # Start polling with retry logic for conflict errors
+            max_retries = 3
+            for attempt in range(max_retries):
+                try:
+                    await self.application.updater.start_polling()
+                    logger.info("Enhanced Telegram bot started with natural language processing")
+                    break
+                except Exception as e:
+                    if "Conflict" in str(e) and "getUpdates" in str(e):
+                        logger.warning(f"Telegram conflict error (attempt {attempt + 1}/{max_retries}): {e}")
+                        if attempt < max_retries - 1:
+                            await asyncio.sleep(5 * (attempt + 1))  # Exponential backoff
+                            # Try to delete webhook again
+                            try:
+                                await self.telegram_bot.delete_webhook(drop_pending_updates=True)
+                                logger.info("Deleted webhook on retry")
+                            except:
+                                pass
+                        else:
+                            logger.error("Failed to start Enhanced Telegram bot after all retries")
+                            raise
+                    else:
+                        raise
             
             # Check if we should send an intraday snapshot
             now = datetime.now(self.timezone)
