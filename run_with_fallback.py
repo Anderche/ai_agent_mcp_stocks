@@ -56,7 +56,7 @@ def main():
     try:
         import asyncio
         agent_mode = os.getenv('AGENT_MODE', 'standard')
-        print(f"🔍 DEBUG: AGENT_MODE detected as: '{agent_mode}'")
+        print(f"🔍 DEBUG: AGENT_MODE detected as: '{agent_mode}' (v2.0)")
         
         if agent_mode == 'enhanced':
             from enhanced_market_agent import main as market_main
