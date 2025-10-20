@@ -74,10 +74,14 @@ docker-compose up -d
 ### Supported Tickers
 
 **Core Indexes** (always included):
-- `^SPX` - S&P 500
-- `^NDX` - NASDAQ 100
-- `^VIX` - Volatility Index
-- `^SVIX` - Short-term VIX
+- `SPY` - S&P 500 ETF
+- `QQQ` - NASDAQ 100 ETF
+- `VXX` - VIX Volatility ETF
+- `SVXY` - Short VIX ETF
+- `ARKG` - ARK Genomic Revolution ETF
+- `IWM` - Russell 2000 ETF
+- `US02Y` - 2-Year Treasury
+- `US03M` - 3-Month Treasury
 
 **Additional Tickers**: Add any Yahoo Finance ticker via `EXTRA_TICKERS`
 

@@ -66,7 +66,7 @@ class EnhancedMarketAgent:
         self.agentive_engine = SimpleAgentiveEngine()
         
         # Core tickers
-        self.core_tickers = ['SPY', 'QQQ', 'VXX', 'SVXY']
+        self.core_tickers = ['SPY', 'QQQ', 'VXX', 'SVXY', 'ARKG', 'IWM', 'US02Y', 'US03M']
         extra_tickers = os.getenv('EXTRA_TICKERS', '')
         self.additional_tickers = [ticker.strip() for ticker in extra_tickers.split(',') if ticker.strip()]
         self.all_tickers = self.core_tickers + self.additional_tickers
@@ -244,7 +244,7 @@ Just ask me anything about the markets! 🚀
                 context = "market closing wrap-up"
                 tone = "end-of-day market performance"
             
-            prompt = f"""You are an advanced financial analyst with access to real-time market data and autonomous research capabilities.
+            prompt = f"""You are an elite financial analyst with comprehensive market expertise and autonomous research capabilities. Provide an extensive, professional market analysis.
 
 **Current Market Data:**
 {market_table}
@@ -254,15 +254,52 @@ Just ask me anything about the markets! 🚀
 
 **Analysis Request:** {context} at {timestamp.strftime('%Y-%m-%d %H:%M ET')}
 
-Please provide a comprehensive, professional analysis (≤10 lines) focusing on:
+**COMPREHENSIVE ANALYSIS FRAMEWORK:**
 
-1. **Key Index Movements**: SPY (S&P 500), QQQ (NASDAQ), VXX (VIX), SVXY (Short VIX)
-2. **Notable Patterns**: Significant changes, trends, or anomalies
-3. **Market Sentiment**: Overall market mood and key drivers
-4. **Risk Assessment**: Volatility and risk indicators
-5. **Clear Takeaway**: One actionable insight
+**1. MARKET OVERVIEW & INDEX PERFORMANCE**
+- Analyze SPY (S&P 500), QQQ (NASDAQ), IWM (Russell 2000), ARKG (Genomics)
+- Compare performance relative to recent sessions and key support/resistance levels
+- Identify sector rotation patterns and market breadth indicators
 
-**Tone**: {tone}. Be factual, data-driven, and provide actionable insights. Use your autonomous research capabilities to provide deeper analysis."""
+**2. VOLATILITY & RISK ASSESSMENT**
+- Deep dive into VXX (VIX) and SVXY (Short VIX) dynamics
+- Assess fear/greed indicators and market stress levels
+- Evaluate correlation breakdowns and volatility regime shifts
+
+**3. INTEREST RATE & TREASURY ANALYSIS**
+- Analyze US02Y (2-Year Treasury) and US03M (3-Month Treasury) movements
+- Assess yield curve implications and Fed policy expectations
+- Evaluate impact on growth vs. value stocks
+
+**4. TECHNICAL & MOMENTUM INDICATORS**
+- Identify key technical levels, breakouts, and breakdowns
+- Assess momentum divergence and trend strength
+- Evaluate volume patterns and institutional flow indicators
+
+**5. MARKET SENTIMENT & POSITIONING**
+- Analyze overall market psychology and positioning extremes
+- Assess contrarian signals and sentiment indicators
+- Evaluate institutional vs. retail behavior patterns
+
+**6. SECTOR & THEMATIC ANALYSIS**
+- Identify leading/lagging sectors and thematic trends
+- Assess growth vs. value, large vs. small cap dynamics
+- Evaluate emerging themes and rotation opportunities
+
+**7. RISK FACTORS & CATALYSTS**
+- Identify immediate risk factors and potential catalysts
+- Assess geopolitical and macroeconomic headwinds/tailwinds
+- Evaluate earnings, economic data, and Fed policy implications
+
+**8. TRADING IMPLICATIONS & OPPORTUNITIES**
+- Provide specific trading/investment implications
+- Identify potential opportunities and risk management levels
+- Suggest portfolio positioning adjustments
+
+**OUTPUT FORMAT:**
+Provide a comprehensive analysis (≤15 lines) with clear sections and actionable insights. Be factual, data-driven, and leverage your autonomous research capabilities for deeper analysis.
+
+**Tone**: {tone}. Maintain professional expertise while being accessible and actionable."""
 
             # Use Claude API
             headers = {
@@ -273,7 +310,7 @@ Please provide a comprehensive, professional analysis (≤10 lines) focusing on:
             
             data = {
                 "model": "claude-3-5-sonnet-20241022",
-                "max_tokens": 800,
+                "max_tokens": 1200,
                 "messages": [{"role": "user", "content": prompt}]
             }
             
@@ -300,47 +337,161 @@ Please provide a comprehensive, professional analysis (≤10 lines) focusing on:
             return f"Market data retrieved but AI analysis unavailable. Error: {str(e)}"
 
     def format_market_data_for_claude(self, market_data: Dict) -> str:
-        """Format market data for Claude analysis."""
+        """Format comprehensive market data for Claude analysis."""
         lines = []
-        lines.append("| Symbol | Price | Change | Volume |")
-        lines.append("|--------|-------|--------|--------|")
+        lines.append("| Symbol | Price | Change% | Volume | High | Low | 52W High | 52W Low |")
+        lines.append("|--------|-------|---------|--------|------|-----|----------|---------|")
         
         for symbol, data in market_data.items():
             if "error" in data:
-                lines.append(f"| {symbol} | ERROR | - | - |")
+                lines.append(f"| {symbol} | ERROR | - | - | - | - | - | - |")
                 continue
             
             price = data.get("current_price", 0)
             change = data.get("change_percent", 0)
             volume = data.get("volume", 0)
+            high = data.get("high", 0)
+            low = data.get("low", 0)
+            year_high = data.get("fifty_two_week_high", 0)
+            year_low = data.get("fifty_two_week_low", 0)
+            
             change_str = f"+{change:.2f}%" if change >= 0 else f"{change:.2f}%"
             
-            lines.append(f"| {symbol} | ${price:.2f} | {change_str} | {volume:,} |")
+            lines.append(f"| {symbol} | ${price:.2f} | {change_str} | {volume:,} | ${high:.2f} | ${low:.2f} | ${year_high:.2f} | ${year_low:.2f} |")
+        
+        # Add market summary statistics
+        lines.append("")
+        lines.append("**MARKET STATISTICS:**")
+        
+        # Calculate market breadth
+        total_symbols = len([d for d in market_data.values() if "error" not in d])
+        positive_symbols = len([d for d in market_data.values() if "error" not in d and d.get("change_percent", 0) > 0])
+        negative_symbols = total_symbols - positive_symbols
+        
+        lines.append(f"• Market Breadth: {positive_symbols}/{total_symbols} symbols positive")
+        lines.append(f"• Average Change: {sum(d.get('change_percent', 0) for d in market_data.values() if 'error' not in d) / max(total_symbols, 1):.2f}%")
+        
+        # Identify strongest/weakest performers
+        valid_data = {k: v for k, v in market_data.items() if "error" not in v}
+        if valid_data:
+            strongest = max(valid_data.items(), key=lambda x: x[1].get("change_percent", 0))
+            weakest = min(valid_data.items(), key=lambda x: x[1].get("change_percent", 0))
+            lines.append(f"• Strongest: {strongest[0]} ({strongest[1].get('change_percent', 0):+.2f}%)")
+            lines.append(f"• Weakest: {weakest[0]} ({weakest[1].get('change_percent', 0):+.2f}%)")
+        
+        # Add sector analysis
+        lines.append("")
+        lines.append("**SECTOR ANALYSIS:**")
+        sector_mapping = {
+            "SPY": "Large Cap (S&P 500)",
+            "QQQ": "Technology (NASDAQ)",
+            "IWM": "Small Cap (Russell 2000)",
+            "ARKG": "Genomics/Biotech",
+            "VXX": "Volatility (VIX)",
+            "SVXY": "Short Volatility",
+            "US02Y": "2-Year Treasury",
+            "US03M": "3-Month Treasury"
+        }
+        
+        for symbol, sector in sector_mapping.items():
+            if symbol in valid_data:
+                change = valid_data[symbol].get("change_percent", 0)
+                lines.append(f"• {sector}: {change:+.2f}%")
         
         return "\n".join(lines)
 
     async def get_additional_context(self) -> str:
-        """Get additional context using MCP tools."""
+        """Get comprehensive additional context using MCP tools."""
         try:
             context_parts = []
             
-            # Get VIX data
+            # Get VIX volatility metrics
             vix_data = await self.mcp_client.get_volatility_metrics("^VIX")
             if "error" not in vix_data:
                 vix_level = vix_data.get("volatility_percent", 0)
-                context_parts.append(f"VIX Level: {vix_level:.1f}%")
+                vix_change = vix_data.get("change_percent", 0)
+                context_parts.append(f"VIX: {vix_level:.1f}% ({vix_change:+.1f}%)")
             
-            # Get recent news
-            news_data = await self.mcp_client.search_financial_news("market", "24h")
-            if news_data and "error" not in news_data[0]:
-                context_parts.append(f"Recent News: {len(news_data)} articles")
-            
-            # Get sentiment for SPY
+            # Get comprehensive market sentiment
             sentiment_data = await self.mcp_client.get_social_sentiment("SPY")
             if "error" not in sentiment_data:
                 sentiment = sentiment_data.get("sentiment", "neutral")
                 confidence = sentiment_data.get("confidence", 0.5)
                 context_parts.append(f"Market Sentiment: {sentiment} ({confidence:.1%} confidence)")
+            
+            # Get recent market news with categorization
+            news_data = await self.mcp_client.search_financial_news("market", "24h")
+            if news_data and "error" not in news_data[0]:
+                context_parts.append(f"Recent Market News: {len(news_data)} articles")
+                
+                # Categorize news sentiment
+                positive_news = sum(1 for article in news_data if article.get("sentiment", "").lower() in ["positive", "bullish"])
+                negative_news = sum(1 for article in news_data if article.get("sentiment", "").lower() in ["negative", "bearish"])
+                if positive_news > negative_news:
+                    news_sentiment = "Positive bias"
+                elif negative_news > positive_news:
+                    news_sentiment = "Negative bias"
+                else:
+                    news_sentiment = "Neutral"
+                context_parts.append(f"News Sentiment: {news_sentiment}")
+            
+            # Get sector performance data
+            sector_data = await self.mcp_client.get_sector_performance()
+            if "error" not in sector_data:
+                top_sector = sector_data.get("top_performer", "N/A")
+                bottom_sector = sector_data.get("bottom_performer", "N/A")
+                context_parts.append(f"Leading Sector: {top_sector}")
+                context_parts.append(f"Lagging Sector: {bottom_sector}")
+            
+            # Get economic calendar highlights
+            econ_data = await self.mcp_client.get_economic_calendar("today")
+            if "error" not in econ_data:
+                important_events = [event for event in econ_data if event.get("importance", "").lower() == "high"]
+                if important_events:
+                    context_parts.append(f"High Impact Events Today: {len(important_events)}")
+            
+            # Get market breadth indicators
+            breadth_data = await self.mcp_client.get_market_breadth()
+            if "error" not in breadth_data:
+                advancing = breadth_data.get("advancing_stocks", 0)
+                declining = breadth_data.get("declining_stocks", 0)
+                if advancing > declining:
+                    breadth_sentiment = f"Breadth Positive ({advancing}/{declining})"
+                else:
+                    breadth_sentiment = f"Breadth Negative ({advancing}/{declining})"
+                context_parts.append(f"Market Breadth: {breadth_sentiment}")
+            
+            # Get options flow data
+            options_data = await self.mcp_client.get_options_flow()
+            if "error" not in options_data:
+                put_call_ratio = options_data.get("put_call_ratio", 0)
+                if put_call_ratio > 1.0:
+                    options_sentiment = f"Bearish (PCR: {put_call_ratio:.2f})"
+                else:
+                    options_sentiment = f"Bullish (PCR: {put_call_ratio:.2f})"
+                context_parts.append(f"Options Sentiment: {options_sentiment}")
+            
+            # Get institutional flow data
+            flow_data = await self.mcp_client.get_institutional_flows()
+            if "error" not in flow_data:
+                net_flow = flow_data.get("net_institutional_flow", 0)
+                if net_flow > 0:
+                    flow_direction = f"Institutional Buying (+${abs(net_flow):,.0f}M)"
+                else:
+                    flow_direction = f"Institutional Selling (-${abs(net_flow):,.0f}M)"
+                context_parts.append(f"Institutional Flow: {flow_direction}")
+            
+            # Get correlation analysis
+            correlation_data = await self.mcp_client.get_correlation_analysis(["SPY", "QQQ", "IWM", "VXX"])
+            if "error" not in correlation_data:
+                avg_correlation = correlation_data.get("average_correlation", 0)
+                if avg_correlation > 0.8:
+                    correlation_regime = "High Correlation (Risk-On)"
+                elif avg_correlation < 0.3:
+                    correlation_regime = "Low Correlation (Risk-Off)"
+                else:
+                    correlation_regime = "Normal Correlation"
+                context_parts.append(f"Correlation Regime: {correlation_regime}")
             
             return "\n".join(context_parts) if context_parts else "No additional context available"
             
