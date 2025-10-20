@@ -131,9 +131,9 @@ class FinancialMCPClient:
         """Get market breadth indicators using MCP."""
         return await self.call_tool("get_market_breadth", {})
     
-    async def get_options_flow(self) -> Dict[str, Any]:
+    async def get_options_flow(self, symbol: str = "SPY") -> Dict[str, Any]:
         """Get options flow data using MCP."""
-        return await self.call_tool("get_options_flow", {})
+        return await self.call_tool("get_options_flow", {"symbol": symbol})
     
     async def get_institutional_flows(self) -> Dict[str, Any]:
         """Get institutional flow data using MCP."""
