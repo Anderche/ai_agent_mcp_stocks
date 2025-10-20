@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Enhanced Market Agent with MCP Integration
+Enhanced Market Agent with MCP Integration (v2.0)
 Implements autonomous market research using Claude MCP and agentive capabilities.
 """
 
