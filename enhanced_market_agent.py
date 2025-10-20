@@ -86,8 +86,8 @@ class EnhancedMarketAgent:
             self.mcp_available = False
             logger.warning("MCP components not available, running in fallback mode")
         
-        # Core tickers
-        self.core_tickers = ['SPY', 'QQQ', 'VXX', 'SVXY', 'ARKG', 'IWM', 'US02Y', 'US03M']
+        # Core tickers (removed invalid bond symbols - will use FRED API instead)
+        self.core_tickers = ['SPY', 'QQQ', 'VXX', 'SVXY', 'ARKG', 'IWM']
         extra_tickers = os.getenv('EXTRA_TICKERS', '')
         self.additional_tickers = [ticker.strip() for ticker in extra_tickers.split(',') if ticker.strip()]
         self.all_tickers = self.core_tickers + self.additional_tickers
@@ -297,6 +297,52 @@ Just ask me anything about the markets! 🚀
             # Get additional context using MCP tools
             additional_context = await self.get_additional_context()
             
+            # Get FRED bond yield data
+            bond_yields = await self.get_fred_bond_yields()
+            
+            # Format bond yields for prompt with enhanced analysis context
+            bond_yields_text = "No bond yield data available"
+            if bond_yields:
+                bond_lines = []
+                # Group by maturity
+                bills = {k: v for k, v in bond_yields.items() if 'Month' in k}
+                notes = {k: v for k, v in bond_yields.items() if 'Year' in k and int(k.split('-')[0]) <= 10}
+                bonds = {k: v for k, v in bond_yields.items() if 'Year' in k and int(k.split('-')[0]) > 10}
+                
+                # Add yield curve analysis
+                if bills and notes and bonds:
+                    short_yield = bills.get('3-Month', 0)
+                    long_yield = bonds.get('30-Year', 0)
+                    curve_spread = long_yield - short_yield
+                    
+                    if curve_spread > 0:
+                        curve_shape = "Normal Curve (Bull Steepening)" if curve_spread > 1.0 else "Normal Curve"
+                    elif curve_spread < -0.5:
+                        curve_shape = "Inverted Curve (Recession Signal)"
+                    else:
+                        curve_shape = "Flat Curve (Uncertainty)"
+                    
+                    bond_lines.append(f"**Yield Curve:** {curve_shape} (30Y-3M spread: {curve_spread:+.2f}%)")
+                    bond_lines.append("")
+                
+                if bills:
+                    bond_lines.append("**Bills:** " + ", ".join([f"{k}: {v:.2f}%" for k, v in bills.items()]))
+                if notes:
+                    bond_lines.append("**Notes:** " + ", ".join([f"{k}: {v:.2f}%" for k, v in notes.items()]))
+                if bonds:
+                    bond_lines.append("**Bonds:** " + ", ".join([f"{k}: {v:.2f}%" for k, v in bonds.items()]))
+                
+                # Add key yield relationships
+                if '2-Year' in bond_yields and '10-Year' in bond_yields:
+                    spread_2_10 = bond_yields['10-Year'] - bond_yields['2-Year']
+                    bond_lines.append(f"**2Y-10Y Spread:** {spread_2_10:+.2f}% ({'Normal' if spread_2_10 > 0 else 'Inverted'})")
+                
+                if '3-Month' in bond_yields and '10-Year' in bond_yields:
+                    spread_3m_10y = bond_yields['10-Year'] - bond_yields['3-Month']
+                    bond_lines.append(f"**3M-10Y Spread:** {spread_3m_10y:+.2f}% ({'Normal' if spread_3m_10y > 0 else 'Inverted'})")
+                
+                bond_yields_text = "\n".join(bond_lines) if bond_lines else "No bond yield data available"
+            
             # Determine prompt based on session
             if session == "pre":
                 context = "market opening setup"
@@ -316,6 +362,9 @@ Just ask me anything about the markets! 🚀
 **Additional Context:**
 {additional_context}
 
+**Treasury Yield Data (FRED):**
+{bond_yields_text}
+
 **Analysis Request:** {context} at {timestamp.strftime('%Y-%m-%d %H:%M ET')}
 
 **COMPREHENSIVE ANALYSIS FRAMEWORK:**
@@ -331,9 +380,12 @@ Just ask me anything about the markets! 🚀
 - Evaluate correlation breakdowns and volatility regime shifts
 
 **3. INTEREST RATE & TREASURY ANALYSIS**
-- Analyze US02Y (2-Year Treasury) and US03M (3-Month Treasury) movements
-- Assess yield curve implications and Fed policy expectations
-- Evaluate impact on growth vs. value stocks
+- Analyze Treasury yield movements across all maturities (1M-30Y)
+- Assess yield curve shape: normal, inverted, or flat curve implications
+- Identify yield curve steepening/flattening trends and market implications
+- Evaluate short-term vs. long-term yield relationships and Fed policy signals
+- Analyze impact on growth vs. value stocks, financials, and REITs
+- Assess real yield implications for risk assets and inflation expectations
 
 **4. TECHNICAL & MOMENTUM INDICATORS**
 - Identify key technical levels, breakouts, and breakdowns
@@ -362,6 +414,13 @@ Just ask me anything about the markets! 🚀
 
 **OUTPUT FORMAT:**
 Provide a comprehensive analysis (≤15 lines) with clear sections and actionable insights. Be factual, data-driven, and leverage your autonomous research capabilities for deeper analysis.
+
+**CRITICAL BOND YIELD ANALYSIS REQUIREMENTS:**
+- Always analyze the yield curve shape and its implications for market direction
+- Comment on yield curve inversions, steepening, or flattening trends
+- Assess Fed policy implications based on short-term vs. long-term yield relationships
+- Evaluate impact on sector rotation (financials, REITs, utilities, growth vs. value)
+- Include specific yield spread analysis (2Y-10Y, 3M-10Y) in your assessment
 
 **Tone**: {tone}. Maintain professional expertise while being accessible and actionable."""
 
@@ -452,9 +511,7 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
             "IWM": "Small Cap (Russell 2000)",
             "ARKG": "Genomics/Biotech",
             "VXX": "Volatility (VIX)",
-            "SVXY": "Short Volatility",
-            "US02Y": "2-Year Treasury",
-            "US03M": "3-Month Treasury"
+            "SVXY": "Short Volatility"
         }
         
         for symbol, sector in sector_mapping.items():
@@ -546,8 +603,8 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
                     breadth_sentiment = f"Breadth Negative ({advancing}/{declining})"
                 context_parts.append(f"Market Breadth: {breadth_sentiment}")
             
-            # Get options flow data
-            options_data = await self.mcp_client.get_options_flow()
+            # Get options flow data (use SPY as default symbol)
+            options_data = await self.mcp_client.get_options_flow("SPY")
             if "error" not in options_data:
                 put_call_ratio = options_data.get("put_call_ratio", 0)
                 if put_call_ratio > 1.0:
@@ -669,6 +726,65 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
             
         except Exception as e:
             logger.error(f"Error in fallback market data: {e}")
+            return {}
+
+    async def get_fred_bond_yields(self) -> Dict[str, float]:
+        """Get bond yield data from FRED API using fredapi library."""
+        try:
+            # Try to import fredapi
+            try:
+                from fredapi import Fred
+            except ImportError:
+                logger.warning("fredapi library not available, skipping FRED data")
+                return {}
+            
+            # FRED API key (get from environment - requires valid 32-character key)
+            fred_api_key = os.getenv('FRED_API_KEY')
+            
+            if not fred_api_key:
+                logger.warning("FRED_API_KEY not set - bond yield data unavailable. Get free API key at https://fred.stlouisfed.org/docs/api/api_key.html")
+                return {}
+            
+            # FRED series IDs for Treasury yields
+            bond_series = {
+                'DGS1MO': '1-Month',
+                'DGS3MO': '3-Month', 
+                'DGS6MO': '6-Month',
+                'DGS1': '1-Year',
+                'DGS2': '2-Year',
+                'DGS3': '3-Year',
+                'DGS5': '5-Year',
+                'DGS7': '7-Year',
+                'DGS10': '10-Year',
+                'DGS20': '20-Year',
+                'DGS30': '30-Year'
+            }
+            
+            bond_yields = {}
+            
+            # Initialize the Fred object with your API key
+            fred = Fred(api_key=fred_api_key)
+            
+            for series_id, label in bond_series.items():
+                try:
+                    # Fetch the latest data point
+                    data = fred.get_series(series_id, limit=1)
+                    
+                    if not data.empty and not pd.isna(data.iloc[-1]):
+                        yield_value = float(data.iloc[-1])
+                        bond_yields[label] = yield_value
+                        logger.info(f"FRED {label}: {yield_value:.2f}%")
+                    else:
+                        logger.warning(f"No data available for {label} ({series_id})")
+                        
+                except Exception as e:
+                    logger.warning(f"Error fetching {label} yield: {e}")
+                    continue
+            
+            return bond_yields
+            
+        except Exception as e:
+            logger.error(f"Error fetching FRED bond yields: {e}")
             return {}
 
     def setup_scheduler(self) -> None:

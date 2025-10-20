@@ -67,6 +67,7 @@ docker-compose up -d
 | `TELEGRAM_BOT_TOKEN` | Yes | Your Telegram bot token |
 | `TELEGRAM_CHAT_ID` | Yes | Target chat/group ID |
 | `ANTHROPIC_API_KEY` | Yes | Anthropic API key for Claude |
+| `FRED_API_KEY` | No | FRED API key for Treasury yield data (get free at https://fred.stlouisfed.org/docs/api/api_key.html) |
 | `EXTRA_TICKERS` | No | Comma-separated additional tickers |
 | `TIMEZONE` | No | Timezone (default: US/Eastern) |
 | `AGENT_MODE` | No | Agent mode: `standard` (basic market data) or `enhanced` (MCP integration, autonomous research) |
@@ -80,8 +81,7 @@ docker-compose up -d
 - `SVXY` - Short VIX ETF
 - `ARKG` - ARK Genomic Revolution ETF
 - `IWM` - Russell 2000 ETF
-- `US02Y` - 2-Year Treasury
-- `US03M` - 3-Month Treasury
+- Treasury yields sourced from FRED API (1M, 3M, 6M, 1Y, 2Y, 3Y, 5Y, 7Y, 10Y, 20Y, 30Y)
 
 **Additional Tickers**: Add any Yahoo Finance ticker via `EXTRA_TICKERS`
 

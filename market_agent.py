@@ -62,8 +62,8 @@ class MarketAgent:
         self.anthropic_api_key = self.anthropic_api_key
         self.scheduler = AsyncIOScheduler(timezone=self.timezone)
         
-        # Core tickers for major indexes (using more reliable symbols)
-        self.core_tickers = ['SPY', 'QQQ', 'VXX', 'SVXY', 'ARKG', 'IWM', 'US02Y', 'US03M']
+        # Core tickers for major indexes (removed invalid bond symbols)
+        self.core_tickers = ['SPY', 'QQQ', 'VXX', 'SVXY', 'ARKG', 'IWM']
         
         # Additional tickers from environment
         extra_tickers = os.getenv('EXTRA_TICKERS', '')
