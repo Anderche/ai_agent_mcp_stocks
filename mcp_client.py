@@ -10,6 +10,8 @@ import logging
 from typing import Dict, List, Optional, Any
 import subprocess
 import os
+import sys
+import importlib.util
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -22,60 +24,53 @@ class FinancialMCPClient:
         """Initialize the MCP client."""
         self.server_process = None
         self.server_script = "mcp_server.py"
+        self.server_instance = None
         logger.info("Financial MCP Client initialized")
     
     async def start_server(self):
         """Start the MCP server process."""
         try:
-            # Start the MCP server as a subprocess
-            self.server_process = subprocess.Popen(
-                ["python", self.server_script],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True
-            )
-            logger.info("MCP server started")
+            # Import and create server instance directly
+            from mcp_server import FinancialMCPServer
+            self.server_instance = FinancialMCPServer()
+            logger.info("MCP server instance created")
         except Exception as e:
             logger.error(f"Failed to start MCP server: {e}")
             raise
     
     async def stop_server(self):
         """Stop the MCP server process."""
-        if self.server_process:
-            self.server_process.terminate()
-            self.server_process.wait()
+        if self.server_instance:
+            self.server_instance = None
             logger.info("MCP server stopped")
     
     async def call_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         """Call a tool on the MCP server."""
         try:
-            # Create MCP request
-            request = {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "tools/call",
-                "params": {
-                    "name": tool_name,
-                    "arguments": arguments
-                }
-            }
+            if not self.server_instance:
+                return {"error": "Server not started"}
             
-            # Send request to server
-            request_json = json.dumps(request) + "\n"
-            self.server_process.stdin.write(request_json)
-            self.server_process.stdin.flush()
-            
-            # Read response
-            response_line = self.server_process.stdout.readline()
-            if response_line:
-                response = json.loads(response_line.strip())
-                if "result" in response:
-                    return response["result"]
-                elif "error" in response:
-                    return {"error": response["error"]}
-            
-            return {"error": "No response from server"}
+            # Call the appropriate method on the server instance
+            if tool_name == "get_market_data":
+                return await self.server_instance.get_market_data(**arguments)
+            elif tool_name == "get_options_flow":
+                return await self.server_instance.get_options_flow(**arguments)
+            elif tool_name == "get_volatility_metrics":
+                return await self.server_instance.get_volatility_metrics(**arguments)
+            elif tool_name == "search_financial_news":
+                return await self.server_instance.search_financial_news(**arguments)
+            elif tool_name == "get_social_sentiment":
+                return await self.server_instance.get_social_sentiment(**arguments)
+            elif tool_name == "get_economic_calendar":
+                return await self.server_instance.get_economic_calendar(**arguments)
+            elif tool_name == "analyze_correlation":
+                return await self.server_instance.analyze_correlation(**arguments)
+            elif tool_name == "detect_anomalies":
+                return await self.server_instance.detect_anomalies(**arguments)
+            elif tool_name == "generate_insights":
+                return await self.server_instance.generate_insights(**arguments)
+            else:
+                return {"error": f"Unknown tool: {tool_name}"}
             
         except Exception as e:
             logger.error(f"Error calling tool {tool_name}: {e}")
@@ -128,7 +123,7 @@ class FinancialMCPClient:
     async def get_economic_calendar(self, timeframe: str = "today") -> List[Dict[str, Any]]:
         """Get economic calendar using MCP."""
         result = await self.call_tool("get_economic_calendar", {
-            "timeframe": timeframe
+            "date_range": timeframe
         })
         return result if isinstance(result, list) else [result]
     
