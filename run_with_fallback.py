@@ -59,8 +59,22 @@ def main():
         print(f"🔍 DEBUG: AGENT_MODE detected as: '{agent_mode}' (v2.0)")
         
         if agent_mode == 'enhanced':
-            from enhanced_market_agent import main as market_main
-            print("🚀 Using Enhanced Market Agent with MCP integration")
+            try:
+                import os
+                print(f"🔍 DEBUG: Current directory: {os.getcwd()}")
+                print(f"🔍 DEBUG: Files in directory: {os.listdir('.')}")
+                if 'enhanced_market_agent.py' in os.listdir('.'):
+                    print("✅ enhanced_market_agent.py found in directory")
+                else:
+                    print("❌ enhanced_market_agent.py NOT found in directory")
+                
+                from enhanced_market_agent import main as market_main
+                print("🚀 Using Enhanced Market Agent with MCP integration")
+            except ImportError as e:
+                print(f"❌ Import error: {e}")
+                print("🔄 Falling back to standard market agent")
+                from market_agent import main as market_main
+                print("📊 Using Standard Market Agent (fallback)")
         else:
             from market_agent import main as market_main
             print("📊 Using Standard Market Agent")
