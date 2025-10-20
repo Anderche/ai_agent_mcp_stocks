@@ -50,8 +50,15 @@ class FinancialMCPServer:
     
     def __init__(self):
         """Initialize the MCP server with data sources and caching."""
-        self.news_api_key = os.getenv('NEWS_API_KEY')
+        # Try both possible environment variable names for news API
+        self.news_api_key = os.getenv('NEWS_API_KEY') or os.getenv('NEWSAPIKEY')
         self.fred_api_key = os.getenv('FRED_API_KEY')
+        
+        # Log environment variable status for debugging
+        logger.info(f"NEWS_API_KEY found: {bool(os.getenv('NEWS_API_KEY'))}")
+        logger.info(f"NEWSAPIKEY found: {bool(os.getenv('NEWSAPIKEY'))}")
+        logger.info(f"News API key configured: {bool(self.news_api_key)}")
+        logger.info(f"FRED_API_KEY found: {bool(self.fred_api_key)}")
         
         # Initialize database for caching
         self.init_database()
@@ -250,7 +257,7 @@ class FinancialMCPServer:
         """Search for financial news articles."""
         try:
             if not self.news_api_key:
-                return [{"error": "News API key not configured. Please set NEWS_API_KEY environment variable. Get a free key at https://newsapi.org/register"}]
+                return [{"error": "News API key not configured. Please set NEWS_API_KEY or NEWSAPIKEY environment variable. Get a free key at https://newsapi.org/register"}]
             
             # Check cache first
             cached_data = self._get_cached_data("news", query)
