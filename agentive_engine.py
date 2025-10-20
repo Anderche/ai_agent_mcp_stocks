@@ -23,6 +23,7 @@ class SimpleAgentiveEngine:
     def __init__(self):
         """Initialize the agentive engine with MCP server and session memory."""
         self.mcp_client = FinancialMCPClient()
+        self.mcp_server_started = False
         self.session_memory = {}
         self.available_tools = [
             "get_market_data",
@@ -75,6 +76,17 @@ class SimpleAgentiveEngine:
         
         logger.info("Simple Agentive Engine initialized")
     
+    async def _ensure_mcp_server_started(self):
+        """Ensure MCP server is started before making tool calls."""
+        if not self.mcp_server_started:
+            try:
+                await self.mcp_client.start_server()
+                self.mcp_server_started = True
+                logger.info("MCP server started successfully")
+            except Exception as e:
+                logger.error(f"Failed to start MCP server: {e}")
+                raise
+    
     async def analyze_query(self, query: str) -> str:
         """Analyze user query and determine appropriate tool type."""
         query_lower = query.lower()
@@ -116,6 +128,9 @@ class SimpleAgentiveEngine:
         try:
             logger.info(f"Executing research for query: '{query}' with tool type: {tool_type}")
             
+            # Ensure MCP server is started
+            await self._ensure_mcp_server_started()
+            
             # Extract symbols from query if present
             symbols = self._extract_symbols(query)
             
@@ -148,6 +163,10 @@ class SimpleAgentiveEngine:
             
             # Get market data
             market_data = await self.mcp_client.get_market_data(symbols, "1d")
+            
+            # Check for errors in the response
+            if isinstance(market_data, dict) and "error" in market_data:
+                return f"❌ Error fetching market data: {market_data['error']}"
             
             # Format response
             response_parts = []
@@ -186,7 +205,14 @@ class SimpleAgentiveEngine:
             # Search for news
             news_data = await self.mcp_client.search_financial_news(search_terms, "24h")
             
-            if not news_data or "error" in news_data[0]:
+            # Check for errors in the response
+            if not news_data:
+                return f"❌ No news data received for: {search_terms}"
+            
+            if isinstance(news_data, list) and len(news_data) > 0 and "error" in news_data[0]:
+                return f"❌ Error fetching news: {news_data[0]['error']}"
+            
+            if not news_data or (isinstance(news_data, list) and len(news_data) == 0):
                 return f"❌ No news found for: {search_terms}"
             
             # Format response
@@ -336,7 +362,14 @@ class SimpleAgentiveEngine:
             # Get economic calendar
             calendar_data = await self.mcp_client.get_economic_calendar("week")
             
-            if not calendar_data or "error" in calendar_data[0]:
+            # Check for errors in the response
+            if not calendar_data:
+                return "❌ No economic calendar data received"
+            
+            if isinstance(calendar_data, list) and len(calendar_data) > 0 and "error" in calendar_data[0]:
+                return f"❌ Error fetching economic calendar: {calendar_data[0]['error']}"
+            
+            if not calendar_data or (isinstance(calendar_data, list) and len(calendar_data) == 0):
                 return "❌ No economic calendar data available"
             
             response_parts = []
@@ -402,6 +435,16 @@ class SimpleAgentiveEngine:
             "query_count": len(self.session_memory.get("queries", [])),
             "last_query": self.session_memory.get("queries", [{}])[-1] if self.session_memory.get("queries") else None
         }
+    
+    async def cleanup(self):
+        """Cleanup resources and stop MCP server."""
+        if self.mcp_server_started and self.mcp_client:
+            try:
+                await self.mcp_client.stop_server()
+                self.mcp_server_started = False
+                logger.info("MCP server stopped")
+            except Exception as e:
+                logger.error(f"Error stopping MCP server: {e}")
 
 # Example usage
 async def main():
@@ -417,11 +460,14 @@ async def main():
         "Analyze the correlation between SPY and VXX"
     ]
     
-    for query in test_queries:
-        print(f"\nQuery: {query}")
-        tool_type = await engine.analyze_query(query)
-        response = await engine.execute_research(query, tool_type)
-        print(f"Response: {response}")
+    try:
+        for query in test_queries:
+            print(f"\nQuery: {query}")
+            tool_type = await engine.analyze_query(query)
+            response = await engine.execute_research(query, tool_type)
+            print(f"Response: {response}")
+    finally:
+        await engine.cleanup()
 
 if __name__ == "__main__":
     asyncio.run(main())
