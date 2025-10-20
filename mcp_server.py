@@ -15,6 +15,10 @@ import requests
 import yfinance as yf
 import pandas as pd
 from dataclasses import dataclass
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 
 # Simplified MCP server without external dependencies
 # from mcp.server import Server
