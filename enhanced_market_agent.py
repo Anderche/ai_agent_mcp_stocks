@@ -259,6 +259,10 @@ Just ask me anything about the markets! 🚀
             if self.mcp_client:
                 try:
                     market_data = await self.mcp_client.get_market_data(self.all_tickers, "1d")
+                    # Check if MCP returned an error response
+                    if isinstance(market_data, dict) and "error" in market_data:
+                        logger.warning(f"MCP client returned error: {market_data['error']}, using fallback")
+                        market_data = await self.get_market_data_fallback(data_date)
                 except Exception as e:
                     logger.warning(f"MCP client failed, using fallback: {e}")
                     market_data = await self.get_market_data_fallback(data_date)
@@ -735,6 +739,15 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
         try:
             logger.info("Starting Enhanced Market Agent...")
             
+            # Start MCP server if available
+            if self.mcp_available and self.mcp_client:
+                try:
+                    await self.mcp_client.start_server()
+                    logger.info("MCP server started successfully")
+                except Exception as e:
+                    logger.warning(f"Failed to start MCP server: {e}")
+                    self.mcp_available = False
+            
             # Setup scheduler
             self.setup_scheduler()
             
@@ -793,6 +806,14 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
         except Exception as e:
             logger.error(f"Unexpected error in main loop: {e}")
         finally:
+            # Shutdown MCP server
+            if self.mcp_available and self.mcp_client:
+                try:
+                    await self.mcp_client.stop_server()
+                    logger.info("MCP server stopped")
+                except Exception as e:
+                    logger.warning(f"Error stopping MCP server: {e}")
+            
             # Shutdown Telegram bot
             if hasattr(self, 'application'):
                 await self.application.stop()
