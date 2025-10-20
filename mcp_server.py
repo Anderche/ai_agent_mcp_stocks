@@ -250,7 +250,7 @@ class FinancialMCPServer:
         """Search for financial news articles."""
         try:
             if not self.news_api_key:
-                return [{"error": "News API key not configured"}]
+                return [{"error": "News API key not configured. Please set NEWS_API_KEY environment variable. Get a free key at https://newsapi.org/register"}]
             
             # Check cache first
             cached_data = self._get_cached_data("news", query)

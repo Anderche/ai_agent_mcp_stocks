@@ -67,6 +67,7 @@ async def demo_mcp_tools():
                     print(f"  Latest: {news[0].get('title', 'No title')[:50]}...")
         else:
             print("\n📰 News Search Tool: (API key not configured)")
+            print("   💡 To enable news search, get a free NewsAPI key at https://newsapi.org/register")
         
         # Demo 6: Sentiment Analysis
         print("\n😊 Sentiment Analysis Tool:")
