@@ -789,33 +789,56 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
 
     def setup_scheduler(self) -> None:
         """Set up the scheduling system."""
-        # Market open at 9:33 ET
+        # Market open at 9:31 ET
         self.scheduler.add_job(
             self.market_open_summary,
-            trigger=CronTrigger(hour=9, minute=33, timezone=self.timezone),
+            trigger=CronTrigger(hour=9, minute=31, timezone=self.timezone),
             id='market_open',
             name='Market Open Summary',
             replace_existing=True
         )
-        
-        # Mid-morning update at 9:45 ET
+
+        # Intraday updates at 10:00 ET and 10:30 ET (regular session)
         self.scheduler.add_job(
             self.mid_morning_summary,
-            trigger=CronTrigger(hour=9, minute=45, timezone=self.timezone),
-            id='mid_morning',
-            name='Mid-Morning Update',
+            trigger=CronTrigger(hour=10, minute=0, timezone=self.timezone),
+            id='update_1000',
+            name='10:00 Update',
             replace_existing=True
         )
-        
-        # Midday update at 11:11 ET
+        self.scheduler.add_job(
+            self.mid_morning_summary,
+            trigger=CronTrigger(hour=10, minute=30, timezone=self.timezone),
+            id='update_1030',
+            name='10:30 Update',
+            replace_existing=True
+        )
+
+        # Midday update at 12:00 ET (regular session)
         self.scheduler.add_job(
             self.midday_summary,
-            trigger=CronTrigger(hour=11, minute=11, timezone=self.timezone),
-            id='midday',
-            name='Midday Update',
+            trigger=CronTrigger(hour=12, minute=0, timezone=self.timezone),
+            id='update_1200',
+            name='12:00 Update',
             replace_existing=True
         )
-        
+
+        # Afternoon updates at 13:30 ET and 14:50 ET (regular session)
+        self.scheduler.add_job(
+            self.midday_summary,
+            trigger=CronTrigger(hour=13, minute=30, timezone=self.timezone),
+            id='update_1330',
+            name='13:30 Update',
+            replace_existing=True
+        )
+        self.scheduler.add_job(
+            self.midday_summary,
+            trigger=CronTrigger(hour=14, minute=50, timezone=self.timezone),
+            id='update_1450',
+            name='14:50 Update',
+            replace_existing=True
+        )
+
         # Market close at 15:59 ET
         self.scheduler.add_job(
             self.market_close_summary,
@@ -824,8 +847,8 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
             name='Market Close Summary',
             replace_existing=True
         )
-        
-        logger.info("Enhanced scheduler configured for 9:33 ET, 9:45 ET, 11:11 ET, and 15:59 ET")
+
+        logger.info("Enhanced scheduler configured for 09:31, 10:00, 10:30, 12:00, 13:30, 14:50, and 15:59 ET")
         
         # Add command handlers
         self.application.add_handler(CommandHandler("now", self.handle_now_command))
