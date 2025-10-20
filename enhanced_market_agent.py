@@ -113,6 +113,22 @@ class EnhancedMarketAgent:
             logger.error(f"Error checking trading day: {e}")
             return False
 
+    def get_previous_trading_day(self, date: datetime) -> datetime:
+        """Get the most recent trading day before the given date."""
+        try:
+            # Look back up to 10 days to find the previous trading day
+            for days_back in range(1, 11):
+                check_date = date - timedelta(days=days_back)
+                if self.is_trading_day(check_date):
+                    return check_date
+            
+            # If no trading day found in the last 10 days, return 5 days ago as fallback
+            logger.warning(f"No trading day found in last 10 days, using {date - timedelta(days=5)}")
+            return date - timedelta(days=5)
+        except Exception as e:
+            logger.error(f"Error getting previous trading day: {e}")
+            return date - timedelta(days=1)
+
     def get_market_session(self, now: datetime) -> str:
         """Determine current market session based on time."""
         market_open = now.replace(hour=9, minute=30, second=0, microsecond=0)
@@ -228,12 +244,16 @@ Just ask me anything about the markets! 🚀
             now = datetime.now(self.timezone)
             timestamp = now.strftime('%Y-%m-%d %H:%M ET')
             
-            # Check if it's a trading day
-            if not self.is_trading_day(now):
-                logger.info(f"Skipping summary - not a trading day: {now.date()}")
-                return
-            
-            logger.info(f"Creating {session} market summary at {timestamp}")
+            # Determine if we should use current day or last trading day data
+            if self.is_trading_day(now):
+                data_date = now
+                date_label = "Today"
+                logger.info(f"Creating {session} market summary for {date_label} at {timestamp}")
+            else:
+                # Use last trading day data
+                data_date = self.get_previous_trading_day(now)
+                date_label = f"Last Trading Day ({data_date.strftime('%Y-%m-%d')})"
+                logger.info(f"Creating {session} market summary for {date_label} at {timestamp}")
             
             # Use MCP client to get market data (with fallback)
             if self.mcp_client:
@@ -241,16 +261,16 @@ Just ask me anything about the markets! 🚀
                     market_data = await self.mcp_client.get_market_data(self.all_tickers, "1d")
                 except Exception as e:
                     logger.warning(f"MCP client failed, using fallback: {e}")
-                    market_data = await self.get_market_data_fallback()
+                    market_data = await self.get_market_data_fallback(data_date)
             else:
                 logger.info("Using fallback market data method")
-                market_data = await self.get_market_data_fallback()
+                market_data = await self.get_market_data_fallback(data_date)
             
             # Generate AI summary using Claude
             ai_summary = await self.generate_enhanced_summary(market_data, session, now)
             
             # Format final message
-            header = f"📊 **Enhanced Market {session.title()} Summary** - {timestamp}"
+            header = f"📊 **Enhanced Market {session.title()} Summary** - {date_label} - {timestamp}"
             message = f"{header}\n\n{ai_summary}"
             
             # Send to Telegram
@@ -589,11 +609,15 @@ Provide a comprehensive analysis (≤15 lines) with clear sections and actionabl
         
         return False
 
-    async def get_market_data_fallback(self) -> Dict:
+    async def get_market_data_fallback(self, data_date: datetime = None) -> Dict:
         """Fallback method to get market data without MCP client."""
         try:
             import yfinance as yf
             market_data = {}
+            
+            # Use provided date or current date
+            if data_date is None:
+                data_date = datetime.now(self.timezone)
             
             for ticker in self.all_tickers:
                 try:
