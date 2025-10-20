@@ -63,7 +63,7 @@ class MarketAgent:
         self.scheduler = AsyncIOScheduler(timezone=self.timezone)
         
         # Core tickers for major indexes (using more reliable symbols)
-        self.core_tickers = ['SPY', 'QQQ', 'VXX', 'SVXY']
+        self.core_tickers = ['SPY', 'QQQ', 'VXX', 'SVXY', 'ARKG', 'IWM', 'US02Y', 'US03M']
         
         # Additional tickers from environment
         extra_tickers = os.getenv('EXTRA_TICKERS', '')
