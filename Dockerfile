@@ -16,6 +16,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
 COPY market_agent.py .
+COPY enhanced_market_agent.py .
+COPY mcp_client.py .
+COPY mcp_server.py .
+COPY agentive_engine.py .
 COPY railway_test.py .
 COPY check_env.py .
 COPY run_with_fallback.py .
