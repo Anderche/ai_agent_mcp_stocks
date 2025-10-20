@@ -23,17 +23,6 @@ from apscheduler.triggers.cron import CronTrigger
 from dotenv import load_dotenv
 import pandas_market_calendars as mcal
 
-# Import our MCP components with fallback
-try:
-    from mcp_client import FinancialMCPClient
-    from agentive_engine import SimpleAgentiveEngine
-    MCP_AVAILABLE = True
-except ImportError as e:
-    logger.warning(f"MCP components not available: {e}")
-    FinancialMCPClient = None
-    SimpleAgentiveEngine = None
-    MCP_AVAILABLE = False
-
 # Load environment variables
 if os.path.exists('.env'):
     load_dotenv(override=False)
@@ -48,6 +37,17 @@ logging.basicConfig(
     ]
 )
 logger = logging.getLogger(__name__)
+
+# Import our MCP components with fallback
+try:
+    from mcp_client import FinancialMCPClient
+    from agentive_engine import SimpleAgentiveEngine
+    MCP_AVAILABLE = True
+except ImportError as e:
+    logger.warning(f"MCP components not available: {e}")
+    FinancialMCPClient = None
+    SimpleAgentiveEngine = None
+    MCP_AVAILABLE = False
 
 class EnhancedMarketAgent:
     """Enhanced market agent with MCP integration and agentive capabilities."""
