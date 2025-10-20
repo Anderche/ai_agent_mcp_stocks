@@ -60,7 +60,6 @@ def main():
         
         if agent_mode == 'enhanced':
             try:
-                import os
                 print(f"🔍 DEBUG: Current directory: {os.getcwd()}")
                 print(f"🔍 DEBUG: Files in directory: {os.listdir('.')}")
                 if 'enhanced_market_agent.py' in os.listdir('.'):
